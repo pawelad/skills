@@ -711,11 +711,12 @@ def inspect_export(text: str) -> str:
         )
         more = len(counts) - (limit or len(counts))
         lines.append(f"    {top}" + (f", and {more} more" if more > 0 else ""))
-    lines.extend(charge_signs(header, rows))
+    lines.extend(column_signs(header, rows))
     return "\n".join(lines)
 
 
-SIGN_COLUMNS = ("amount", "fee", "tax")
+# Shares tell the legs of a delivery apart: in, out, or none.
+SIGN_COLUMNS = ("shares", "amount", "fee", "tax")
 SHAPE_LIMIT = 12
 
 
@@ -728,10 +729,10 @@ def sign(value: str) -> str:
     return "-" if value[0] in "-\u2212" else "+"
 
 
-def charge_signs(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
-    """Count the signs of amounts, fees and taxes per type: the mappings rely on them.
+def column_signs(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    """Count the signs of shares, amounts, fees and taxes per type: mappings use them.
 
-    Fees and taxes are mostly empty, so only filled cells count.
+    Only amounts are always filled, so only filled cells of the others count.
     """
     if "type" not in header:
         return []

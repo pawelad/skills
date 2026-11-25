@@ -62,7 +62,7 @@ Run the commands from the data directory, the one that holds `config.local.toml`
    ```
 
    It lists the columns, the codes in code columns, value shapes such as `-9,9`, and the
-   signs of amounts, fees and taxes per type. Show it to the user.
+   signs of shares, amounts, fees and taxes per type. Show it to the user.
 
 3. Preview the import. This run changes nothing in Wealthfolio:
 

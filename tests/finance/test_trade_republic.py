@@ -580,6 +580,12 @@ def test_inspect_counts_amount_fee_and_tax_signs_per_type() -> None:
     assert taxes.splitlines() == ["  DIVIDEND: - x2", "  SELL: - x1"]
 
 
+def test_inspect_counts_share_signs_per_type() -> None:
+    report = tr.inspect_export(read("delivery.csv"))
+    shares = report.split("shares signs per type:\n")[1].split("amount signs")[0]
+    assert shares.splitlines() == ["  MIGRATION: + x1, - x1"]
+
+
 def test_inspect_shows_text_shifted_into_a_code_column_only_as_a_shape() -> None:
     text = read("all-types.csv").replace('"CARD_ORDERING_FEE"', '"Example Shop 12"')
     report = tr.inspect_export(text)
