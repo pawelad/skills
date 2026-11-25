@@ -44,13 +44,15 @@ class Wealthfolio:
     token_command: list[str]
 
 
-def load_wealthfolio(config: dict[str, Any], path: Path) -> Wealthfolio:
-    """Return the `[wealthfolio]` table of the config."""
-    table = config.get("wealthfolio", {})
+def load_wealthfolio(
+    config: dict[str, Any], path: Path, name: str = "wealthfolio"
+) -> Wealthfolio:
+    """Return the MCP URL and token command from the config's `[name]` table."""
+    table = config.get(name, {})
     url, command = table.get("mcp_url"), table.get("token_command")
     if not isinstance(url, str) or not url.startswith(("https://", "http://")):
         raise McpError(
-            f"{path} needs [wealthfolio] mcp_url, such as"
+            f"{path} needs [{name}] mcp_url, such as"
             " https://wealthfolio.example.com/mcp."
         )
     if (
@@ -59,7 +61,7 @@ def load_wealthfolio(config: dict[str, Any], path: Path) -> Wealthfolio:
         or not all(isinstance(part, str) and part for part in command)
     ):
         raise McpError(
-            f"{path} needs [wealthfolio] token_command, a list such as"
+            f"{path} needs [{name}] token_command, a list such as"
             ' ["pass-cli", "item", "view", ...].'
         )
     return Wealthfolio(url, command)
@@ -247,16 +249,20 @@ class Mcp:
             )
         return answer.get("result") or {}
 
-    def tool_names(self) -> set[str]:
-        """Return the tools the token's scopes reach."""
-        names: set[str] = set()
+    def tools(self) -> list[dict[str, Any]]:
+        """Return the tools the token's scopes reach, with their schemas and hints."""
+        tools: list[dict[str, Any]] = []
         params: dict[str, Any] = {}
         while True:
             result = self.request("tools/list", params)
-            names.update(tool.get("name", "") for tool in result.get("tools", []))
+            tools.extend(t for t in result.get("tools", []) if isinstance(t, dict))
             if not result.get("nextCursor"):
-                return names
+                return tools
             params = {"cursor": result["nextCursor"]}
+
+    def tool_names(self) -> set[str]:
+        """Return the names of the tools the token's scopes reach."""
+        return {str(tool.get("name", "")) for tool in self.tools()}
 
     def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Call a tool and return its structured output."""

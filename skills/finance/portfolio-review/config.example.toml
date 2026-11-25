@@ -1,0 +1,20 @@
+# Add this table to $FINANCE_DIR/config.local.toml. Keep the file outside the repository.
+
+[portfolio_review]
+# The MCP endpoint of your self-hosted Wealthfolio: its address with /mcp.
+mcp_url = "https://wealthfolio.example.com/mcp"
+# A command that prints the read-only MCP token, and nothing else. Use a token with only
+# Holdings (read) and Accounts (read): the script refuses one that reaches a tool that
+# writes. It runs the command without a shell and never prints the token. This one
+# reads the password of a Proton Pass item.
+token_command = [
+  "pass-cli",
+  "item",
+  "view",
+  "--vault-name",
+  "Finance",
+  "--item-title",
+  "Wealthfolio MCP read-only",
+  "--field",
+  "password",
+]

@@ -1,0 +1,15 @@
+{
+  "accounts": [
+    {
+      "accountId": "00000000-0000-4000-8000-0000000000a0",
+      "accountName": "Example Broker",
+      "accountCurrency": "EUR",
+      "balances": [{ "currency": "EUR", "amount": "538.67" }],
+      "status": "ready",
+      "totalAccountCurrency": "538.67",
+      "totalBaseCurrency": "538.67"
+    }
+  ],
+  "grandTotalBase": "538.67",
+  "baseCurrency": "EUR"
+}
