@@ -985,6 +985,17 @@ def test_a_lone_isin_change_leg_is_not_mapped() -> None:
     ]
 
 
+def test_unmapped_rows_list_their_first_lines_in_order_and_count_the_rest() -> None:
+    header, row = read("all-types.csv").splitlines()[:2]
+    gift = row.replace('"CUSTOMER_INBOUND"', '"GIFT"')
+    result = tr.convert("\n".join([header, *[gift] * 12]), ACCOUNTS)
+    result.unmapped.reverse()
+    report = tr.summarize(result, set(), [])
+    assert (
+        "GIFT/-: type not mapped x12, lines [2, 3, 4, 5, 6, 7, 8, 9, 10, 11] and 2 more"
+    ) in report
+
+
 def test_duplicates_that_earlier_runs_wrote_are_not_reported_again() -> None:
     result = tr.convert(read("all-types.csv"), ACCOUNTS)
     new = [a for a in result.activities if a.line not in {7, 8}]

@@ -824,7 +824,7 @@ def by_reason(title: str, rows: Sequence[Unmapped]) -> list[str]:
     for (category, kind, asset, reason), at in sorted(groups.items()):
         lines.append(
             f"  {category or '-'}/{kind or '-'}/{asset or '-'}: {reason}"
-            f" x{len(at)}, lines {at[:10]}"
+            f" x{len(at)}, {lines_of(at)}"
         )
     return lines if groups else [*lines, "  none"]
 
