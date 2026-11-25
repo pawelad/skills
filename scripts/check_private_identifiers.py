@@ -2,10 +2,11 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Fail on IBAN-like or card-number-like strings in test files.
+"""Fail on IBAN-like or card-number-like strings in tests, skills and docs.
 
-Fixtures are hand-written. A string of this shape suggests a real export leaked in.
-Replace it with an empty cell or an obviously fake value, such as `US00EXAMPLE2`.
+Fixtures and examples are hand-written. A string of this shape suggests a real
+export leaked in. Replace it with an empty cell or an obviously fake value, such as
+`US00EXAMPLE2`.
 """
 
 from __future__ import annotations

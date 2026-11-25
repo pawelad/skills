@@ -31,7 +31,8 @@ directory.
   docs, tests or commit messages.
 - Fixtures are hand-written. Use placeholder IDs (`00000000-0000-4000-8000-…`), fake
   ISINs (`US00EXAMPLE2`) and `Example …` names. The `private-identifiers` hk step
-  rejects IBAN- and card-number-like strings in `tests/`.
+  rejects IBAN- and card-number-like strings in `tests/`, `skills/`, `docs/` and root
+  Markdown files.
 
 ## Scripts
 
