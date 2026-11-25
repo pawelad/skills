@@ -13,6 +13,10 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
 - Git hooks: `hk.pkl`. A failing step states the fix.
 - Files in `.config/`, except `wt.toml`, belong to the cubert template. Change them in
   cubert, then run `mise run template:update`.
+- Mark each workaround for a cubert gap with a `cubert-gap:` comment that names the gap.
+  List new gaps in a `tmp/reports/` report for cubert.
+- After `mise run template:update`, check each `cubert-gap:` marker that it lists.
+  Remove each workaround that cubert now covers.
 - Reports: `tmp/reports/YYYY-MM-DD-<topic>.md`. Scratch work: `tmp/<task>/`.
 - Skills: `skills/<category>/<name>/`, with `SKILL.md` and `scripts/`. Tests:
   `tests/<category>/`.
@@ -73,6 +77,21 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
   deliberate behavior change, and say which.
 - Name a test after the behavior it asserts. Never call it a "regression" test.
 
+### Review
+
+- On "final review", ask which model reviews the work. Offer the other provider first,
+  then skip:
+  - Claude Code offers Antigravity: `agy --model gemini-4-carbon-high -p="<prompt>"`.
+  - Antigravity offers Claude Code:
+    `claude -p --model claude-opus-5-5 --permission-mode plan "<prompt>"`.
+- Use this prompt: "Review the work in this worktree: the commits not yet on origin/main
+  and any uncommitted changes. Did we miss anything? Can we do anything better? Do you
+  agree with the change? Be critical and help me get this right. Cite each finding as
+  file:line. Do not edit files."
+- Run the review in the background. It can outlast the shell timeout.
+- Do not pass `--mode plan` to agy. Headless plan mode denies every shell command.
+- agy exits 0 when it denies a tool. Treat "no output produced" as a failed review.
+
 ### Commit
 
 - Conventional Commits with a kebab-case scope. A `feat`, `fix` or `perf` subject
@@ -86,6 +105,8 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
 - If another session staged files, commit with `git commit -- <paths>`. If it staged a
   file you edited, use a temporary `GIT_INDEX_FILE`: `git read-tree HEAD`, then
   `git apply --cached`.
+- After `git commit -- <paths>`, run `git restore --staged <paths>`. A hook fix leaves
+  the old text staged, and the next commit would revert it.
 - Give each fix found in passing and each confirmed improvement its own commit.
 - A change that enables a release does not include the release. Never list a tag as its
   next step.

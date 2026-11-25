@@ -4,9 +4,15 @@ set -euo pipefail
 
 # `mise use --pin tool@latest` can pick an installed release that minimum_release_age
 # hides, then fail to lock it for other platforms. `mise latest` applies the cutoff.
+# A `tool>=version` request raises that release to its minimum: the cutoff can still
+# pick a broken release, such as fnox 1.48.0 on macOS 15.
 pin() {
-  local request tool version resolved requests=()
+  local request tool version minimum resolved requests=()
   for request in "$@"; do
+    minimum=""
+    case "$request" in
+      *">="*) minimum="${request##*>=}" request="${request%>=*}" ;;
+    esac
     tool="$request" version=""
     # The text after the last @ is a version unless it holds a /, as in npm:@scope/name.
     case "${request##*@}" in
@@ -15,10 +21,15 @@ pin() {
     esac
     case "$version" in
       "" | latest | lts)
-        resolved="$(mise latest "$tool${version:+@$version}")"
-        if [ -z "$resolved" ]; then
+        # The cutoff hides every release of a tool that is younger than its window.
+        resolved="$(mise latest "$tool${version:+@$version}" || true)"
+        if [ -z "$resolved" ] && [ -z "$minimum" ]; then
           echo "setup: mise latest found no release of $tool" >&2
           return 1
+        fi
+        if [ -n "$minimum" ] \
+          && [ "$(printf '%s\n' "$minimum" "$resolved" | sort -V | head -n 1)" != "$minimum" ]; then
+          resolved="$minimum"
         fi
         requests+=("$tool@$resolved")
         ;;
@@ -51,6 +62,21 @@ if [ -n "$missing" ]; then
 fi
 
 mise install
+
+# Workflows name tags, and GitHub runs the commits in actions.lock. Generated, not
+# rendered: its entries depend on the project's own workflows.
+if [ ! -f .github/workflows/actions.lock ] && compgen -G '.github/workflows/*.y*ml' >/dev/null; then
+  echo "setup: locking the workflow actions in .github/workflows/actions.lock"
+  # It reads GH_TOKEN, GITHUB_TOKEN or the gh login. Anonymous calls allow 60 an hour.
+  if [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] && [ -n "${MISE_GITHUB_TOKEN:-}" ]; then
+    export GITHUB_TOKEN="$MISE_GITHUB_TOKEN"
+  fi
+  if ! GH_ACTIONS_LOCK_REPO_ROOT="$PWD" mise x -- gh-actions-lock --no-interactive; then
+    echo "setup: gh-actions-lock failed. Fix: gh auth login, then mise run setup" >&2
+    exit 1
+  fi
+fi
+
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 if [ -z "${CI:-}" ]; then
   mise run hooks:install

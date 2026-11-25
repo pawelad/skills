@@ -15,13 +15,33 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: "Check out the repository"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        uses: "actions/checkout@v7.0.1"
         with:
           persist-credentials: false
 
       - name: "Set up mise"
         uses: "$/.github/actions/setup-mise"
 
-      # A project replaces `ci:check` in mise.toml when other jobs run its slow suites.
+      # OpenTofu checks each provider against the lock file, so an older cache is safe.
+      - name: "Cache OpenTofu providers"
+        if: "hashFiles('**/.terraform.lock.hcl') != ''"
+        uses: "actions/cache@v6.1.0"
+        with:
+          path: "~/.cache/opentofu/plugins"
+          key: "opentofu-providers-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}"
+          restore-keys: "opentofu-providers-${{ runner.os }}-"
+
+      # A collections path inside the checkout can hold tracked collections. The key
+      # covers them, so a restore never puts back an old copy. Exact keys only.
+      - name: "Cache Ansible collections"
+        if: "hashFiles('**/requirements.yml') != ''"
+        uses: "actions/cache@v6.1.0"
+        with:
+          path: |
+            ~/.ansible/collections
+            **/collections/ansible_collections
+          key: "ansible-collections-${{ runner.os }}-${{ hashFiles('**/requirements.yml', '**/collections/**') }}"
+
+      # CI_CHECK_SKIP in mise.toml skips the tasks that other jobs run.
       - name: "Run the checks and tests"
         run: "mise run ci:check"

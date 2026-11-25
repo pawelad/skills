@@ -20,24 +20,32 @@ CONFIG = Path("mise.toml")
 
 
 # `node@lts` adds the tool from a channel. A scoped npm name keeps its own `@`.
+# `[bin=x,python=3.14]` holds mise tool options, which `mise use` writes inline.
 LINE = re.compile(
-    r"(?P<name>.+?)(?:\[python=(?P<python>[0-9.]+)\])?"
+    r"(?P<name>.+?)(?:\[(?P<options>[^\]]+)\])?"
     r"(?:@(?P<channel>[a-z]+))?(?:>=(?P<minimum>.+))?"
 )
+PYTHON = re.compile(r"(?:^|,)python=(?P<python>[0-9.]+)(?:,|$)")
 
 
 def _requirements(
     required: str,
 ) -> list[tuple[str, str | None, str | None, str | None]]:
-    """Return the name, minimum, channel and private Python for each requirement."""
+    """Return the name, minimum, channel and mise options for each requirement."""
     found = []
     for raw in required.splitlines():
         line = raw.strip()
         if line and not line.startswith("#") and (match := LINE.fullmatch(line)):
             found.append(
-                (match["name"], match["minimum"], match["channel"], match["python"])
+                (match["name"], match["minimum"], match["channel"], match["options"])
             )
     return found
+
+
+def _python(options: str | None) -> str | None:
+    """Return the private Python that the options select, if any."""
+    match = PYTHON.search(options or "")
+    return match["python"] if match else None
 
 
 def _numbers(version: str) -> tuple[int, ...]:
@@ -56,8 +64,9 @@ def missing(required: str, config: str) -> list[str]:
     return [name for name, _, _, _ in _requirements(required) if name not in tools]
 
 
-def unpinned(config: str) -> list[str]:
+def unpinned(config: str, required: str = "") -> list[str]:
     """Return seeded requests, preserving inline options through mise's own writer."""
+    minimums = {name: minimum for name, minimum, _, _ in _requirements(required)}
     found: list[str] = []
     for name, spec in tomllib.loads(config).get("tools", {}).items():
         specs = spec if isinstance(spec, list) else [spec]
@@ -65,7 +74,12 @@ def unpinned(config: str) -> list[str]:
             item.get("version") if isinstance(item, dict) else item for item in specs
         ]
         if any(version in ("latest", "lts") for version in versions):
-            found.extend(f"{name}@{version}" for version in versions)
+            minimum = minimums.get(name)
+            suffix = f">={minimum}" if minimum else ""
+            found.extend(
+                f"{name}@{version}{suffix if version in ('latest', 'lts') else ''}"
+                for version in versions
+            )
     return found
 
 
@@ -84,7 +98,8 @@ def missing_runtimes(required: str, config: str) -> list[tuple[str, str, str]]:
     """Return fixes for private runtimes, preserving every configured tool version."""
     tools = tomllib.loads(config).get("tools", {})
     found = []
-    for name, _, _, runtime in _requirements(required):
+    for name, _, _, options in _requirements(required):
+        runtime = _python(options)
         if not runtime or name not in tools:
             continue
         specs = tools[name] if isinstance(tools[name], list) else [tools[name]]
@@ -99,33 +114,40 @@ def missing_runtimes(required: str, config: str) -> list[tuple[str, str, str]]:
     return found
 
 
-def _request(name: str, version: str | None, runtime: str | None) -> str:
-    options = f"[python={runtime}]" if runtime else ""
-    return f"{name}{options}" + (f"@{version}" if version else "")
+def _request(
+    name: str, version: str | None, options: str | None, minimum: str | None = None
+) -> str:
+    request = f"{name}[{options}]" if options else name
+    request += f"@{version}" if version else ""
+    return request + (f">={minimum}" if minimum else "")
 
 
 def main(args: list[str]) -> int:
-    """Print each tool that `mise.toml` lacks or has too old. `--names` prints fixes."""
+    """Print each tool that `mise.toml` lacks or has too old. `--names` prints fixes.
+
+    A fix is a mise request, and a missing tool's minimum follows it as `>=version`.
+    """
     required, config = REQUIRED.read_text(), CONFIG.read_text()
     if args == ["--unpinned"]:
-        print("\n".join(unpinned(config)))
+        print("\n".join(unpinned(config, required)))
         return 0
     tools = missing(required, config)
     old = outdated(required, config)
     runtimes = missing_runtimes(required, config)
     if args == ["--names"]:
         requirements = {
-            name: (channel, runtime)
-            for name, _, channel, runtime in _requirements(required)
+            name: (channel, options, minimum)
+            for name, minimum, channel, options in _requirements(required)
         }
+        # setup resolves an added tool to the latest release, raised to its minimum.
         added = [_request(tool, *requirements[tool]) for tool in tools]
         raised = [
             _request(name, minimum, requirements[name][1]) for name, minimum, _ in old
         ]
         changed = set(tools) | {name for name, _, _ in old}
         kept = [
-            _request(name, version, runtime)
-            for name, runtime, version in runtimes
+            _request(name, version, requirements[name][1])
+            for name, _, version in runtimes
             if name not in changed
         ]
         print("\n".join([*added, *raised, *kept]))

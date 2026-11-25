@@ -10,13 +10,15 @@ tmp
 .claude
 .codex
 .gemini
-.impeccable
 .opencode
 .pi
 .idea/
 
 *.rej
 __pycache__/
+.DS_Store
+# A global gitignore often hides it, and uv reads the project's Python from it.
+!.python-version
 .venv/
 .mypy_cache/
 .ruff_cache/
