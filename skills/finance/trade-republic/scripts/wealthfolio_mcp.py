@@ -91,8 +91,8 @@ def read_token(command: Sequence[str]) -> str:
     if done.returncode:
         raise McpError(
             f"Token command failed with exit code {done.returncode}. If it is"
-            " pass-cli, log in again. Ask the user to run it outside Pi: it prints"
-            " the token."
+            " pass-cli, log in again. Ask the user to run it in their own terminal:"
+            " it prints the token."
         )
     token = done.stdout.strip()
     if not token or any(char.isspace() for char in token):
