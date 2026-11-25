@@ -4,9 +4,10 @@ Agent Skills for Pi, Codex, Claude Code and Antigravity.
 
 ## Skills
 
-| Skill                              | Category  | Does                                                                       |
-| ---------------------------------- | --------- | -------------------------------------------------------------------------- |
-| [`trade-republic`][trade-republic] | `finance` | Trade Republic transaction export into Wealthfolio, through its MCP server |
+| Skill                                  | Category  | Does                                                                       |
+| -------------------------------------- | --------- | -------------------------------------------------------------------------- |
+| [`trade-republic`][trade-republic]     | `finance` | Trade Republic transaction export into Wealthfolio, through its MCP server |
+| [`portfolio-review`][portfolio-review] | `finance` | Reviews Wealthfolio holdings against a written plan, without amounts       |
 
 Each skill lives in `skills/<category>/<name>/`, with a `README.md` for users.
 
@@ -29,14 +30,17 @@ above:
 $ pi install -l git:github.com/pawelad/skills@<tag>
 ```
 
-Finance skills run only in Pi with a local model, on data kept outside the repository.
-Install them in the data directory, for Pi alone, so no hosted agent loads them:
+Finance skills that import or write run only in Pi with a local model, on data kept
+outside the repository. Install them in the data directory, for Pi alone, so no hosted
+agent loads them:
 
 ```console
 $ npx skills add pawelad/skills@<tag> --skill trade-republic -a pi
 ```
 
 The [skill's README][trade-republic] covers the data directory and the Pi launcher.
+[`portfolio-review`][portfolio-review] prints only a redacted view on a read-only token,
+so its README installs it for Claude Code.
 
 ## Development
 
@@ -65,5 +69,6 @@ Released under the [Mozilla Public License 2.0][license].
 [mise]: https://mise.jdx.dev/
 [pi-packages]: https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/packages.md
 [skills-cli]: https://github.com/vercel-labs/skills
+[portfolio-review]: ./skills/finance/portfolio-review/README.md
 [trade-republic]: ./skills/finance/trade-republic/README.md
 [setup guide]: ./docs/setup.md
