@@ -1,0 +1,4 @@
+"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"
+"2026-06-01T09:00:00.000Z","2026-06-01","DEFAULT","CASH","CUSTOMER_INPAYMENT","","","","","","500.00","","","EUR","","","","Example top-up","00000000-0000-4000-8000-000000000301","Example Person","","",""
+"2026-06-02T07:00:00.000Z","2026-06-02","DEFAULT","DELIVERY","MIGRATION","STOCK","Example Corp","US00EXAMPLE2","-3.0000000000","","","","","EUR","","","","Example ISIN change","00000000-0000-4000-8000-000000000302","","","",""
+"2026-06-02T07:00:00.000Z","2026-06-02","DEFAULT","DELIVERY","MIGRATION","STOCK","Example Corp","US00EXAMPLE5","3.0000000000","","","","","EUR","","","","Example ISIN change","00000000-0000-4000-8000-000000000303","","","",""

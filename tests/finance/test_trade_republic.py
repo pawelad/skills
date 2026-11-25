@@ -932,6 +932,59 @@ def test_a_buy_with_a_fee_does_not_pair_with_a_stock_perk() -> None:
     assert {u.line for u in result.unmapped} == {4, 6}
 
 
+def test_a_technical_isin_change_is_skipped_and_named_in_the_summary() -> None:
+    result = tr.convert(read("delivery.csv"), ACCOUNTS)
+    assert [(u.line, u.type, u.reason) for u in result.skipped] == [
+        (3, "MIGRATION", "technical ISIN change"),
+        (4, "MIGRATION", "technical ISIN change"),
+    ]
+    assert not result.unmapped
+    assert set(rows_by_id(result)) == {"301"}
+    report = tr.summarize(result, set(), result.activities)
+    assert "skipped: 2, unmapped: 0" in report
+    assert (
+        "skipped rows, which need no activity:\n"
+        "  DELIVERY/MIGRATION/STOCK: technical ISIN change x2, lines [3, 4]"
+    ) in report
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"3.0000000000","",""', '"2.0000000000","",""'),
+        ('"-3.0000000000"', '""'),
+    ],
+)
+def test_isin_change_legs_whose_shares_do_not_cancel_are_not_mapped(
+    old: str, new: str
+) -> None:
+    result = tr.convert(read("delivery.csv").replace(old, new, 1), ACCOUNTS)
+    assert not result.skipped
+    assert [(u.line, u.reason) for u in result.unmapped] == [
+        (3, "ISIN change legs do not pair up by shares"),
+        (4, "ISIN change legs do not pair up by shares"),
+    ]
+
+
+def test_isin_change_legs_that_cancel_only_in_sum_are_not_mapped() -> None:
+    # -3 to +2 and -1 to +2 on one day: the shares sum to zero, but no leg pairs.
+    lines = read("delivery.csv").splitlines()
+    out, into = lines[2], lines[3].replace('"3.0000000000"', '"2.0000000000"')
+    other = out.replace('"-3.0000000000"', '"-1.0000000000"')
+    result = tr.convert("\n".join([*lines[:2], out, into, other, into]), ACCOUNTS)
+    assert not result.skipped
+    assert len(result.unmapped) == 4
+
+
+def test_a_lone_isin_change_leg_is_not_mapped() -> None:
+    lines = read("delivery.csv").splitlines()
+    result = tr.convert("\n".join(lines[:3]), ACCOUNTS)
+    assert not result.skipped
+    assert [u.reason for u in result.unmapped] == [
+        "ISIN change legs do not pair up by shares"
+    ]
+
+
 def test_duplicates_that_earlier_runs_wrote_are_not_reported_again() -> None:
     result = tr.convert(read("all-types.csv"), ACCOUNTS)
     new = [a for a in result.activities if a.line not in {7, 8}]

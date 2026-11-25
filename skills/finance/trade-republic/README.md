@@ -141,6 +141,10 @@ To undo an import, delete its activities in Wealthfolio, then rerun with `--all`
   FIFO, Wealthfolio's default. Change it in the app if you want another.
 - Splits, saveback, gifts, bonds and crypto are listed as unmapped. Add them in
   Wealthfolio.
+- A technical ISIN change (`DELIVERY/MIGRATION`) is skipped and named in the summary, if
+  each leg out has a leg in with equal shares on its day. Otherwise its rows are
+  unmapped. Wealthfolio keeps the holding under the old ISIN. Make sure that both ISINs
+  point to one asset in Wealthfolio.
 - A row with a positive fee or tax, likely a refund, is listed as unmapped.
 - A stock perk is cash that buys a free share at once. It becomes a `CREDIT` with
   subtype `BONUS`, which Wealthfolio counts as new capital, like a deposit. The export

@@ -7,8 +7,8 @@ compatibility: Needs uv, a Wealthfolio MCP token in config.local.toml, and FINAN
 # Trade Republic to Wealthfolio
 
 The script reads the export, sends the new rows to Wealthfolio's MCP server and prints
-only a summary. The summary has counts per type and month, totals, unmapped rows,
-possible duplicates and Wealthfolio's verdict. You never see a row or the token.
+only a summary. The summary has counts per type and month, totals, unmapped and skipped
+rows, possible duplicates and Wealthfolio's verdict. You never see a row or the token.
 
 ## Privacy rules
 
@@ -87,6 +87,9 @@ Run the commands from the data directory, the one that holds `config.local.toml`
      user to compare one such payout with the app before they commit.
    - A `STOCKPERK` row without its fee-free BUY stays unmapped. Ask for an export that
      covers both.
+   - A `skipped rows` line. Those rows need no activity. For a technical ISIN change,
+     Wealthfolio keeps the holding under the old ISIN, and later rows use the new one.
+     Ask the user to check in Wealthfolio that both ISINs point to one asset.
 
    The `trade amounts` line tells whether the export's trade amounts held the fees and
    taxes. The script handles both.

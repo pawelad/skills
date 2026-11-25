@@ -108,6 +108,8 @@ PRIVATE_COLUMNS = frozenset(
     )
 )
 
+# Rows that need no activity, with the reason the summary gives.
+SKIPPED_TYPES = {("DELIVERY", "MIGRATION"): "technical ISIN change"}
 TRADE_TYPES = {"BUY": "BUY", "SAVINGS_PLAN_EXECUTED": "BUY", "SELL": "SELL"}
 # CRYPTO stays out until a real export shows a symbol Wealthfolio can resolve.
 INSTRUMENT_TYPES = {"STOCK": "EQUITY", "FUND": "EQUITY"}
@@ -223,6 +225,15 @@ class Unmapped:
     reason: str
 
 
+@dataclass(frozen=True)
+class Skipped(Unmapped):
+    """An export row that needs no activity, with the reason."""
+
+    # A technical ISIN change books its legs on one day; their shares must cancel.
+    day: str = ""
+    shares: Decimal | None = None
+
+
 @dataclass
 class Result:
     """Everything one conversion found."""
@@ -232,6 +243,7 @@ class Result:
     rows: int
     activities: list[Activity] = field(default_factory=list)
     unmapped: list[Unmapped] = field(default_factory=list)
+    skipped: list[Skipped] = field(default_factory=list)
 
 
 def fmt(value: Decimal | None) -> str:
@@ -371,7 +383,7 @@ def mapper_for(category: str, kind: str) -> Mapper | None:
     return map_perk if kind == PERK_TYPE else None
 
 
-def map_row(row: Row, accounts: dict[str, str]) -> Activity | Unmapped:
+def map_row(row: Row, accounts: dict[str, str]) -> Activity | Unmapped:  # noqa: PLR0911
     """Map one export row, or say why it stays out of the import."""
     category, kind = row.code("category"), row.code("type")
 
@@ -385,6 +397,16 @@ def map_row(row: Row, accounts: dict[str, str]) -> Activity | Unmapped:
             reason,
         )
 
+    if (category, kind) in SKIPPED_TYPES:
+        try:
+            shares = row.number("shares")
+        except ValueError:
+            return skip("unreadable number")
+        return Skipped(
+            **vars(skip(SKIPPED_TYPES[category, kind])),
+            day=row.text("date"),
+            shares=shares,
+        )
     account = accounts.get(row.code("account_type"))
     source_id = row.text("transaction_id")
     if not account or not source_id:
@@ -585,6 +607,34 @@ def pair_perks(result: Result) -> None:
     result.activities = kept
 
 
+def cancel_migrations(result: Result) -> None:
+    """Skip ISIN change legs only when each leg out has a leg in of equal shares.
+
+    Legs that do not pair move shares, such as a merger at a ratio.
+    """
+    days: dict[str, list[Skipped]] = defaultdict(list)
+    for row in result.skipped:
+        days[row.day].append(row)
+    for legs in days.values():
+        shares = [leg.shares for leg in legs]
+        if all(shares):
+            out = sorted(-s for s in shares if s and s < 0)
+            into = sorted(s for s in shares if s and s > 0)
+            if out and out == into:
+                continue
+        for leg in legs:
+            result.skipped.remove(leg)
+            result.unmapped.append(
+                Unmapped(
+                    leg.line,
+                    leg.category,
+                    leg.type,
+                    leg.asset_class,
+                    "ISIN change legs do not pair up by shares",
+                )
+            )
+
+
 def convert(text: str, accounts: dict[str, str]) -> Result:
     """Map every row of an export."""
     delimiter, header, rows, lines = read_table(text)
@@ -607,9 +657,12 @@ def convert(text: str, accounts: dict[str, str]) -> Result:
         )
         if isinstance(mapped, Activity):
             result.activities.append(mapped)
+        elif isinstance(mapped, Skipped):
+            result.skipped.append(mapped)
         else:
             result.unmapped.append(mapped)
     pair_perks(result)
+    cancel_migrations(result)
     return result
 
 
@@ -762,13 +815,27 @@ def run_totals(new: Sequence[Activity]) -> list[str]:
     return lines
 
 
+def by_reason(title: str, rows: Sequence[Unmapped]) -> list[str]:
+    """Group rows left out of the import by code and reason, with their lines."""
+    lines = [title]
+    groups: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+    for u in rows:
+        groups[u.category, u.type, u.asset_class, u.reason].append(u.line)
+    for (category, kind, asset, reason), at in sorted(groups.items()):
+        lines.append(
+            f"  {category or '-'}/{kind or '-'}/{asset or '-'}: {reason}"
+            f" x{len(at)}, lines {at[:10]}"
+        )
+    return lines if groups else [*lines, "  none"]
+
+
 def summarize(result: Result, previous: set[str], new: Sequence[Activity]) -> str:
     """Return the summary the model may see: counts, totals and reasons, no rows."""
     seen = sum(a.source_id in previous for a in result.activities)
     lines = [
         (
             f"rows: {result.rows}, mapped: {len(result.activities)}, "
-            f"unmapped: {len(result.unmapped)}"
+            f"skipped: {len(result.skipped)}, unmapped: {len(result.unmapped)}"
         ),
         f"delimiter: {result.delimiter!r}, decimal separator: {result.decimal!r}",
         (f"already in the ledger: {seen}, in this run: {len(new)}"),
@@ -801,23 +868,9 @@ def summarize(result: Result, previous: set[str], new: Sequence[Activity]) -> st
         lines.extend(
             f"  {isin} {ccy}: {n}" for (isin, ccy), n in sorted(trades.items())
         )
-    lines.append("unmapped rows:")
-    reasons = Counter(
-        (u.category, u.type, u.asset_class, u.reason) for u in result.unmapped
-    )
-    for (category, kind, asset, reason), count in sorted(reasons.items()):
-        at = [
-            u.line
-            for u in result.unmapped
-            if (u.category, u.type, u.asset_class, u.reason)
-            == (category, kind, asset, reason)
-        ][:10]
-        lines.append(
-            f"  {category or '-'}/{kind or '-'}/{asset or '-'}: {reason} x{count},"
-            f" lines {at}"
-        )
-    if not reasons:
-        lines.append("  none")
+    lines.extend(by_reason("unmapped rows:", result.unmapped))
+    if result.skipped:
+        lines.extend(by_reason("skipped rows, which need no activity:", result.skipped))
     cancelled = sorted({u.line for u in result.unmapped if u.type == "BUY_CANCELLED"})
     if cancelled:
         lines.append(
