@@ -16,6 +16,8 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
 - Reports: `tmp/reports/YYYY-MM-DD-<topic>.md`. Scratch work: `tmp/<task>/`.
 - Skills: `skills/<category>/<name>/`, with `SKILL.md` and `scripts/`. Tests:
   `tests/<category>/`.
+- Shared modules: `lib/`. Each skill that uses one carries a copy, which the
+  `shared-files` hk step keeps in step. Edit only `lib/`.
 - Finance skills: [skills/finance/AGENTS.md](./skills/finance/AGENTS.md). Read it before
   you touch `skills/finance/` or `tests/finance/`.
 

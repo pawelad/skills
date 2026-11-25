@@ -48,6 +48,8 @@ DATA_DIR_ENV = "FINANCE_DIR"
 CONFIG_NAME = "config.local.toml"
 # Each source keeps its files in its own folder of inbox/, out/ and archive/.
 SOURCE_DIR = "trade-republic"
+# The name Wealthfolio logs for this client.
+CLIENT = "trade-republic-skill"
 LEDGER_NAME = "ledger.json"
 SOURCE_PREFIX = "tr:"
 
@@ -1309,7 +1311,7 @@ def run_import(args: argparse.Namespace, report: list[str]) -> None:
         report.append("nothing to import: no row is new")
         return
     wealthfolio = load_wealthfolio(config, config_path)
-    with Mcp(wealthfolio.url, read_token(wealthfolio.token_command)) as mcp:
+    with Mcp(wealthfolio.url, read_token(wealthfolio.token_command), CLIENT) as mcp:
         Sync(mcp, report, commit=args.commit).run(accounts, new, ledger, previous)
 
 
@@ -1323,7 +1325,7 @@ def run_check(args: argparse.Namespace, report: list[str]) -> None:
         report.append("mcp_url uses http: the token travels unencrypted.")
     token = read_token(wealthfolio.token_command)
     report.append("token command: ok")
-    with Mcp(wealthfolio.url, token) as mcp:
+    with Mcp(wealthfolio.url, token, CLIENT) as mcp:
         report.append(f"server: {mcp.server}")
         if mcp.version != TESTED_VERSION:
             report.append(

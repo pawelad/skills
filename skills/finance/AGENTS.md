@@ -50,8 +50,11 @@ directory.
 
 ## Layout
 
-- When a second source imports into Wealthfolio, extract the shared part into a
-  `wealthfolio-import` skill. `trade-republic/scripts/wealthfolio_mcp.py` is its start.
+- The Wealthfolio MCP client is `lib/wealthfolio_mcp.py`. Each skill that uses it
+  carries a copy in its `scripts/`. Edit only the source: the `shared-files` hk step
+  copies it, and `mise run check` fails on a stale copy.
+- When a second source imports into Wealthfolio, move the shared import code into `lib/`
+  the same way. A skill cannot import from another skill.
 
 ## Done
 

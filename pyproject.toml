@@ -18,6 +18,7 @@ exclude-newer = "7 days"
 [tool.ruff.per-file-target-version]
 "skills/**/scripts/*.py" = "py312"
 "scripts/*.py" = "py312"
+"lib/*.py" = "py312"
 
 # An explicit list, so a ruff upgrade adds no rules on its own.
 [tool.ruff.lint]

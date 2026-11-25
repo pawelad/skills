@@ -1,7 +1,10 @@
 """A client for Wealthfolio's MCP server: config, token and JSON-RPC over HTTP.
 
-Finance skills import it from their own `scripts/` folder. It never prints the
-token, and it hides quoted text and digits in the server's messages.
+Each finance skill that talks to Wealthfolio carries a copy in its `scripts/`, because
+an install copies only the skill's directory. Edit `lib/wealthfolio_mcp.py` in the
+repository: the `shared-files` hk step copies it into each skill.
+
+It never prints the token, and it hides quoted text and digits in server messages.
 """
 
 from __future__ import annotations
@@ -161,9 +164,13 @@ def read_answer(headers: Message, body: bytes, request_id: int) -> dict[str, Any
 class Mcp:
     """A JSON-RPC client for Wealthfolio's Streamable HTTP MCP endpoint."""
 
-    def __init__(self, url: str, token: str) -> None:
-        """Keep the endpoint and the token. `with` opens and closes the session."""
+    def __init__(self, url: str, token: str, client: str) -> None:
+        """Keep the endpoint, the token and the client name for the server's logs.
+
+        `with` opens and closes the session.
+        """
         self.url = url
+        self.client = client
         self.server = ""
         self.version = ""
         self._headers = {
@@ -181,7 +188,7 @@ class Mcp:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "trade-republic-skill", "version": "1"},
+                "clientInfo": {"name": self.client, "version": "1"},
             },
         )
         info = result.get("serverInfo", {})
