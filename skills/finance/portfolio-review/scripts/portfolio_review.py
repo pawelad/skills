@@ -44,6 +44,8 @@ TOOL_SCOPES = {
     "get_holdings": "holdings:read",
     "get_cash_balances": "accounts:read",
 }
+# `get_holdings` returns at most this many holdings.
+MAX_HOLDINGS = 100
 
 
 class ReviewError(Exception):
@@ -117,15 +119,15 @@ def require_read_only(tools: list[dict[str, Any]]) -> None:
 def build_view(holdings: dict[str, Any], cash: dict[str, Any]) -> list[str]:
     """Return the view's lines from `get_holdings` and `get_cash_balances` output."""
     notes = []
-    if holdings.get("truncated"):
+    listed = holdings.get("holdings", [])
+    # Wealthfolio also sets `truncated` when it only dropped its cash rows.
+    if holdings.get("truncated") and len(listed) >= MAX_HOLDINGS:
         notes.append(
             "Wealthfolio returned only part of the holdings: weights miss the rest."
         )
     # A closed position stays in the list with no shares.
     open_holdings = [
-        h
-        for h in holdings.get("holdings", [])
-        if isinstance(h, dict) and number(h.get("quantity"))
+        h for h in listed if isinstance(h, dict) and number(h.get("quantity"))
     ]
     values = [number(h.get("marketValueBase")) for h in open_holdings]
     unvalued = sum(value is None for value in values)

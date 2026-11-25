@@ -192,10 +192,18 @@ def test_view_notes_missing_cash_and_unvalued_holdings_instead_of_guessing() -> 
     assert len(notes) == 3
 
 
-def test_view_notes_a_truncated_holdings_list() -> None:
-    holdings = fixture("holdings.json") | {"truncated": True, "originalCount": 140}
+def test_view_notes_a_holdings_list_cut_at_wealthfolios_limit() -> None:
+    holdings = fixture("holdings.json")
+    holdings["holdings"] *= 25
+    holdings |= {"truncated": True, "originalCount": 140}
     view = pr.build_view(holdings, fixture("cash.json"))
     assert any("only part of the holdings" in line for line in view)
+
+
+def test_view_ignores_the_truncated_flag_that_cash_rows_alone_set() -> None:
+    holdings = fixture("holdings.json") | {"truncated": True, "originalCount": 5}
+    view = pr.build_view(holdings, fixture("cash.json"))
+    assert not any("only part of the holdings" in line for line in view)
 
 
 def test_view_reads_its_own_config_table(
