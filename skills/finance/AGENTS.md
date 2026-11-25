@@ -23,10 +23,10 @@ directory.
   percentages. It never holds amounts, share counts, total value, account names or
   numbers: shares times price gives an amount.
 - A hosted harness that runs `portfolio-review` denies reads of `inbox/`, `out/`,
-  `archive/` and `config.local.toml` in its settings.
-- Never read a file in `$FINANCE_DIR`, except `portfolio-plan.md` in `portfolio-review`.
-  To learn a real file's form, ask the user to run the skill's `inspect` command and
-  paste its output.
+  `archive/`, `.pi-agent/` and `config.local.toml` in its settings.
+- Never read a file in `$FINANCE_DIR`, except `portfolio-plan.md` and the installed
+  skills' own files in `portfolio-review`. To learn a real file's form, ask the user to
+  run the skill's `inspect` command and paste its output.
 - The repository is public. No real amounts, account numbers, holdings or names in code,
   docs, tests or commit messages.
 - Fixtures are hand-written. Use placeholder IDs (`00000000-0000-4000-8000-…`), fake

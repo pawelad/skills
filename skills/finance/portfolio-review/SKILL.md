@@ -14,10 +14,10 @@ decision in percent into share counts on their own machine.
 
 These rules hold for every step:
 
-- Read only two things: the output of the script below, and
-  `$FINANCE_DIR/portfolio-plan.md`. Never open, read, list or `grep` another file in
-  `$FINANCE_DIR`, such as `inbox/`, `out/`, `archive/`, `.pi-agent/` or
-  `config.local.toml`.
+- Of the user's data, read only two things: the output of the script below, and
+  `$FINANCE_DIR/portfolio-plan.md`. You may read this skill's own files. Never open,
+  read, list or `grep` another file in `$FINANCE_DIR`, such as `inbox/`, `out/`,
+  `archive/`, `.pi-agent/` or `config.local.toml`.
 - Never call Wealthfolio yourself: no MCP tool, `curl` or other request. Only the script
   talks to Wealthfolio, and it only reads.
 - Never run the `token_command` from `config.local.toml`, and never read, print or store
@@ -28,6 +28,8 @@ These rules hold for every step:
 - A web search may name a ticker or a company. Never put weights, gains or the plan in a
   query.
 - Change the plan only when the user asks, and never add an amount to it.
+- Never save the view, the plan or the review to memory or to another file. Each review
+  starts from a fresh `view`.
 
 ## Files
 
