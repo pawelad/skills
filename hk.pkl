@@ -11,11 +11,6 @@ steps {
     glob = List("tests/**", "skills/**", "docs/**", "*.md")
     check = "scripts/check_private_identifiers.py {{files}}"
   }
-  // mypy rejects two modules of one name. The shared-files step keeps each copy equal
-  // to its checked source in lib/.
-  ["mypy"] {
-    exclude = List(".config/**", "skills/*/*/scripts/wealthfolio_mcp.py")
-  }
   // A skill cannot import from lib/ after install, so it carries a copy of each module.
   ["shared-files"] = new Step {
     glob = List("lib/*.py", "skills/*/*/scripts/*.py")
