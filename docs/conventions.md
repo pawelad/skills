@@ -73,7 +73,9 @@ What an update does to a missing or removed file:
   and commit the result.
 - A composite action (`action.yml`) and a reusable workflow call from another repository
   cannot use the lockfile. Pin them to a commit SHA, with the version in a comment:
-  `uses: "actions/cache@<sha>" # v6.1.0`. Dependabot updates both.
+  `uses: "actions/cache@<sha>" # v6.1.0`. Dependabot updates both. A workflow that uses
+  the same action by tag, as `cubert-check.yml` does, then has two lockfile entries for
+  it. Both hold the same commit.
 - zizmor enforces the pins and accepts a tag that the lockfile covers. It also audits
   workflows for injection and credential leaks. jactionlint checks workflow syntax, with
   its `correctness` profile, so the two tools never report the same finding.
@@ -94,6 +96,12 @@ What an update does to a missing or removed file:
   prefix such as `node = "24.22"` fails when it locks `24.22.2`. A templated request,
   such as one that reads `.python-version`, fails too: the lock cannot verify it. Write
   the version literally, and keep a copy in sync with a `check:<area>` task.
+- Docker option: pin an image of a mise tool with `ARG <TOOL>_VERSION=<pin>`, and read
+  it in `FROM`, such as `FROM node:${NODE_VERSION}-slim`. The tool name is uppercase,
+  with `-` as `_`. The Python option pins Python in `.python-version`, which the check
+  does not read. The `docker-pins` check fails when a default differs from `mise.toml`.
+  Dependabot cannot bump these tags, so `mise run upgrade` rewrites them. Write other
+  images, such as `redis:8.10`, literally, so Dependabot bumps them.
 - Commit `.mise/locks/` with `mise.lock`. The `lockfile` check verifies native npm and
   Python dependency graphs and their digests, even when tools are already installed.
   `check:repo` also verifies them after edits that change only a graph.
@@ -134,12 +142,13 @@ path, so `check/repo` is `check:repo`:
 | `test:python`        | Python option: runs `uv run pytest` on the given files, or all tests     |
 | `test:typescript`    | TypeScript option: runs each directory's test script, or `bun test`      |
 | `typescript:install` | TypeScript option: runs `bun install` in each directory                  |
+| `ansible:install`    | Ansible option: installs exactly the pinned collections                  |
 | `release`            | Changelog option: changelog, commit and tag, then push after you confirm |
 | `release:preview`    | Changelog option: prints the entries since the last release tag          |
 | `format`             | Runs the hk fixers on changed files (`--all` for every file)             |
 | `clean`              | Runs every `clean:*` task, `clean:worktree` among them                   |
 | `clean:worktree`     | Empties the worktrunk trash                                              |
-| `upgrade`            | Bumps the tools in `mise.toml` (`mise upgrade --bump`)                   |
+| `upgrade`            | Bumps the tools in `mise.toml`. Docker option: also the Dockerfile ARGs  |
 | `hooks:install`      | Installs the hk hooks and the `post-checkout` worktree hook              |
 | `template:update`    | Updates the template-owned and merged files from cubert                  |
 | `template:check`     | Fails if a newer cubert version exists                                   |
@@ -201,6 +210,19 @@ Keep playbook entrypoints outside them.
 The `yamllint` hook checks Ansible YAML with the project's `.yamllint`, so the
 `ansible-lint` hook skips its own `yaml` rule. Do not pass `--yamllint-file`: yamllint
 resolves `extends` from the working directory, and ansible-lint runs in `<ansible_dir>`.
+The hook runs ansible-lint with `--offline`, so it lints against the collections that
+`ansible:install` installed and never downloads them.
+
+`ansible:install` installs exactly the collections that `<ansible_dir>/requirements.yml`
+pins, into `<ansible_dir>/collections`. Each pin needs an exact version, such as
+`version: "1.2.3"`. Pin each dependency of a pinned collection too, or the task stops
+and lists it with its version. The task skips the download when the installed set
+matches. It installs into a staging directory first, so a failed download keeps the old
+set. It removes a collection that is no longer pinned, and every installed one when
+`requirements.yml` is gone. A collection with no `MANIFEST.json`, such as one in git,
+stays. Ansible must look in that directory first, so `ansible.cfg` needs
+`collections_path = ./collections` under `[defaults]`. The `ansible-collections` hook
+fails when the installed set differs from the pins.
 
 The `ansible-template` hook parses changed `.j2` files with a custom ansible-lint rule.
 It uses the existing Jinja installation, Ansible's configured extensions and `#jinja2:`
@@ -387,8 +409,11 @@ again with `gh workflow enable opentofu-state-backup.yml`.
 A TOML task in `mise.toml` merges with the file task of the same name. Each field that
 the TOML task sets wins, and the rest come from the file. Give an override its own
 `run`: an override with only `depends` still runs the shared body after them. Replace
-`install` this way, or `setup` if the project needs more steps. A file task in
-`mise-tasks/` does not replace a shared task: the `.config/mise/tasks/` file wins.
+`install` this way, or `setup` if the project needs more steps.
+
+A file task does not override a shared task. mise runs one file task per name and picks
+it by directory, with no warning. The `.config/mise/tasks/` file beats `mise-tasks/`.
+The `task-names` hk step fails when two task directories define the same name.
 
 mise runs only one `postinstall` hook, and the hook in `.config/mise/config.toml` wins.
 Put project install steps in the `install` task.
@@ -425,6 +450,8 @@ still apply.
 - A plain file that matches `per-file-target-version` is checked for that Python. Use it
   for a file that a host runs on an older system Python. A script's `requires-python`
   still decides its own check.
+- mypy checks the plain files for one Python in one call. Files that share a module
+  name, such as `lib/shared.py` and a copy in a script's folder, go to separate calls.
 
 `scripts/` holds only code that is not a task: check scripts that hk calls with
 `{{files}}`, modules with tests, and git hook shims.
@@ -435,9 +462,12 @@ hk runs the git hooks (`pre-commit`, `pre-push`, `commit-msg`). The shared steps
 `.config/hk/base.pkl` (every project) and `.config/hk/cubert.pkl` (the steps for the
 enabled features). `hk.pkl` amends `cubert.pkl`:
 
-- Change a shared step: `steps { ["dprint"] { exclude = List("gen/**") } }`.
+- Change a shared step:
+  `steps { ["typos"] { exclude = super.exclude + List("gen/**") } }`. `super` keeps the
+  shared excludes.
 - Turn a shared step off: `skip_steps = List("file-length")`.
-- Add a step: `steps { ["name"] = new Step { ... } }`.
+- Add a step: `steps { ["name"] = new Step { ... } }`. A new step with the name of a
+  shared step replaces that step whole, with no warning. Pick a name of your own.
 - Import the hk builtins under a name of your own:
   `import "package://.../Builtins.pkl" as hkb`. hk's evaluator cannot resolve a second
   import named `Builtins`, and `base.pkl` already has one.
@@ -456,6 +486,21 @@ enabled features). `hk.pkl` amends `cubert.pkl`:
       check = "cd apps/frontend && bun x expo customize tsconfig.json >/dev/null"
     }
     ["tsc"] { depends = "expo-types" }
+  }
+  ```
+
+  `mise run format` skips both, because neither has a `fix` command. hk still runs a
+  step whose dependency was skipped. A step that writes files for a fixer, such as
+  `biome`, needs `fix = check`, so format runs it first:
+
+  ```pkl
+  steps {
+    ["api-types"] = new Step {
+      glob = List("apps/backend/openapi.json")
+      check = "cd apps/frontend && bun x openapi-typescript ../backend/openapi.json -o src/api/types.ts"
+      fix = check
+    }
+    ["biome"] { depends = "api-types" }
   }
   ```
 - Give each linter one owner in `mise run check`. When a `check:<area>` task runs a
@@ -503,23 +548,32 @@ steps {
 
 Some strings in code and config files reach users, such as notification text in YAML or
 dashboard labels in Jinja templates. To check whole files of a type, add its glob to
-`no-em-dashes` and `no-british-english`:
+`no-em-dashes` and `no-british-english`. Exclude it from their `-comments` twins, or
+each comment error prints twice:
 
 ```pkl
+local userText = List("*.yaml", "*.j2")
+
 steps {
-  ["no-em-dashes"] { glob = super.glob + List("*.yaml", "*.j2") }
-  ["no-british-english"] { glob = super.glob + List("*.yaml", "*.j2") }
+  ["no-em-dashes"] { glob = super.glob + userText }
+  ["no-em-dashes-comments"] { exclude = super.exclude + userText }
+  ["no-british-english"] { glob = super.glob + userText }
+  ["no-british-english-comments"] { exclude = super.exclude + userText }
 }
 ```
 
-Pkl rejects a second entry for one step in a `steps` block. With the loop above, set the
-glob inside the loop:
+Pkl rejects a second entry for one step in a `steps` block. With the loop above, define
+`userText` next to `frozen` and set both inside the loop:
 
 ```pkl
 [name] {
-  exclude = super.exclude + frozen
+  exclude = super.exclude + frozen + (
+    if (name == "no-em-dashes-comments" || name == "no-british-english-comments")
+      userText
+    else List()
+  )
   when (name == "no-em-dashes" || name == "no-british-english") {
-    glob = super.glob + List("*.yaml", "*.j2")
+    glob = super.glob + userText
   }
 }
 ```
@@ -545,7 +599,9 @@ Three hk steps cover what the formatters and linters miss:
 - `typos` checks spelling in text files, and the prose rules keep American English. It
   only reports, with no fixer, so a false positive is never rewritten. A project adds
   words in a root `typos.toml`, which layers on `.config/typos.toml`. A line that ends
-  in a `spellchecker:disable-line` comment is skipped.
+  in a `spellchecker:disable-line` comment is skipped. The American English and em dash
+  rules skip it too, and their fixers leave it as written. Use it for a value that an
+  external API defines, such as a color name in British English.
 - `betterleaks` scans for tokens, passwords and keys. A false positive gets a
   `betterleaks:allow` comment on the line, or a fingerprint in `.betterleaksignore`. A
   fingerprint holds the line number, so an edit above the line brings the finding back.
@@ -566,6 +622,11 @@ Three hk steps cover what the formatters and linters miss:
 - `lychee` runs with `--offline`, so it checks relative links in Markdown only. A
   project excludes paths or URLs in a root `lychee.toml`, which layers on
   `.config/lychee.toml`.
+
+Docker option: the `hadolint` step ignores DL3008 and DL3018, because the base image tag
+pins the distro packages. A project adds rules to a root `.hadolint.yaml`, under
+`ignored`, and hadolint adds them to the shared ones. Do not copy the step's `check`
+command into `hk.pkl`: the copy misses each later change to the shared ignores.
 
 `check:repo` fails when a local `core.hooksPath` is set. Git then ignores the global
 config-based hooks that `hk install --global` writes, with no error. Fix it with
@@ -592,13 +653,19 @@ how many CI minutes a project spends, so each project sets its own.
   `check:<area>` or `test:<area>` tasks, list them in `CI_CHECK_SKIP` under `[env]` in
   `mise.toml`, such as `CI_CHECK_SKIP = "check:visualizer test:e2e"`. Any other name,
   such as a typo, fails the job. When other jobs install app dependencies, set
-  `CI_CHECK_SKIP_INSTALL = "1"` and `HK_SKIP_STEPS` on the `ci:check` task:
-  `[tasks."ci:check"] env = { CI_CHECK_SKIP_INSTALL = "1", HK_SKIP_STEPS = "eslint,tsc" }`.
-  `HK_SKIP_STEPS` separates step names with commas, not spaces. Setting `HK_SKIP_STEPS`
-  on the task, not in `[env]`, keeps those steps in the git hooks. To replace the job,
-  override the task in `mise.toml`: `[tasks."ci:check"] run = "mise run check:repo"`.
-  Include `mise run install` in an override when its checks need project dependencies.
-  `mise run ci:check` runs the same job locally.
+  `CI_CHECK_SKIP_INSTALL = "1"` on the `ci:check` task:
+  `[tasks."ci:check"] env = { CI_CHECK_SKIP_INSTALL = "1" }`.
+- A linter that a `check:<area>` task runs stays out of the `check` hook, as
+  [Git hooks](#git-hooks) says, so it needs no setting here. Set `HK_SKIP_STEPS` on the
+  `ci:check` task only for a step that stays in the `check` hook and needs app
+  dependencies, such as `tsc`:
+  `env = { CI_CHECK_SKIP_INSTALL = "1", HK_SKIP_STEPS = "tsc" }`. `HK_SKIP_STEPS`
+  separates step names with commas, not spaces. Setting `HK_SKIP_STEPS` on the task, not
+  in `[env]`, keeps those steps in the git hooks.
+- To replace the job, override the task in `mise.toml`:
+  `[tasks."ci:check"] run = "mise run check:repo"`. Include `mise run install` in an
+  override when its checks need project dependencies. `mise run ci:check` runs the same
+  job locally.
 - In CI, `ci:check` points `ANSIBLE_VAULT_PASSWORD_FILE` at a throwaway password file
   when Ansible is installed. An `ansible.cfg` with `vault_password_file` then works
   without the real file. A check that decrypts a value still fails.
@@ -635,8 +702,9 @@ With the `typescript` option, Biome formats and lints JavaScript, TypeScript and
 does not format JSON, Markdown or YAML, so dprint stays the only formatter for them. The
 `biome` step covers format, lint and import order, so there is no separate format step.
 hk runs `tsc` once per nearest `tsconfig.json`, so a monorepo needs no setup.
-`mise run format` skips `tsc`, which cannot fix anything. The hk builtins check trailing
-whitespace, final newlines and line endings from `.editorconfig`.
+`mise run format` skips each step with no `fix` command, such as `tsc` and `shellcheck`.
+`mise run check` still runs them. The hk builtins check trailing whitespace, final
+newlines and line endings from `.editorconfig`.
 
 Every file type has the same maximum line length: 88 columns, the Black and ruff
 default. dprint wraps Markdown prose and formats the other files to it, and yamllint
@@ -709,7 +777,13 @@ Notes:
 
 ## Upgrades
 
-- `mise run upgrade` bumps the tools in `mise.toml`.
+- `mise run upgrade` bumps the tools in `mise.toml` (`mise upgrade --bump --no-global`),
+  then, with the Docker option, the Dockerfile `ARG <TOOL>_VERSION` defaults that copy
+  them.
+- To keep a tool at its version, list it in `UPGRADE_EXCLUDE` under `[env]` in
+  `mise.toml`, such as `UPGRADE_EXCLUDE = "node"` when Node sets an image runtime.
+  Separate names with spaces. A name that no project mise config requests fails the
+  task. `mise run upgrade node` still bumps a listed tool.
 - Dependabot bumps GitHub Actions and the package ecosystems monthly. It has no
   ecosystem for `mise.toml`.
 - `dependabot.yml` is merged. Put a project key, such as an `ignore` rule, in the shared
