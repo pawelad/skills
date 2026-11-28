@@ -18,5 +18,7 @@ steps {
     check = "scripts/sync_shared_files.py --check"
     fix = "scripts/sync_shared_files.py"
     stage = List("skills/*/*/scripts/*.py")
+    // These fixers also rewrite lib/*.py. Copy only once they are done.
+    depends = List("ruff-format", "fix-smart-quotes-comments", "no-em-dashes-comments")
   }
 }
