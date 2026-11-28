@@ -530,7 +530,21 @@ JSON, are skipped. Paths named `fixtures`, `testdata`, `__snapshots__`, `generat
 `vendor` are skipped too. Skip another path in one step with
 `steps { ["typos"] { exclude = super.exclude + List("docs/legacy/**") } }`. `super`
 keeps the shared paths. `.config/hk/frozen.pkl` lists them. To skip paths in every step
-that skips those, loop over the shared steps in the `steps` block of `hk.pkl`:
+that skips those, list them in a root `hk-frozen.pkl`:
+
+```pkl
+paths = List("docs/legacy/**", "tests/recorded/**")
+```
+
+`base.pkl` adds these paths to the shared ones. hk picks up a new or edited file without
+a change to `hk.pkl`.
+
+`mise run audit` runs lychee on the whole tree, so it does not read these paths. Add
+each path to `exclude_path` in a root `lychee.toml` as `/<dir>/`, such as
+`"/docs/legacy/"`. lychee adds this list to the shared one.
+
+To skip paths in only some of those steps, loop over the shared steps in `hk.pkl`
+instead. Add a test of `name` to `when`:
 
 ```pkl
 import ".config/hk/cubert.pkl" as shared
@@ -550,6 +564,12 @@ steps {
 Loop over `shared.steps`, not `super.steps`. hk's evaluator skips a loop over
 `super.steps` with no error.
 
+To check an exclude, `hk-frozen.pkl` or loop change, ask hk for its plan on a file.
+`pkl eval` can differ from hk's evaluator, so it does not prove the change:
+
+- `hk run <hook> --plan --json <file>` lists each step as `included` or `skipped`.
+- `hk run <hook> --why <step> <file>` prints why hk includes or skips one step.
+
 Some strings in code and config files reach users, such as notification text in YAML or
 dashboard labels in Jinja templates. To check whole files of a type, add its glob to
 `no-em-dashes` and `no-british-english`:
@@ -564,8 +584,14 @@ steps {
 ```
 
 In `mise run check`, each `-comments` twin then skips those globs, so an error prints
-once. Pkl rejects a second entry for one step in a `steps` block. With the loop above,
-define `userText` next to `frozenPaths` and set the glob inside the loop:
+once. To keep a value as written in such a file, mark its line with
+`spellchecker:disable-line`. Do not exclude the file from the widened step alone. In
+`mise run check`, the twin skips the widened glob, so no step would check the file's
+comments. hk refuses to load such a config. To skip a whole file, exclude it from the
+twin too, or list it in `hk-frozen.pkl`.
+
+Pkl rejects a second entry for one step in a `steps` block. With the loop above, define
+`userText` next to `frozenPaths` and set the glob inside the loop:
 
 ```pkl
 [name] {

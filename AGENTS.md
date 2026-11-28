@@ -85,9 +85,11 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
   - Antigravity with Opus: `agy --model claude-opus-5-5-high -p="<prompt>"`.
   - Claude Code with Opus:
     `claude -p --model claude-opus-5-5 --effort high --permission-mode plan "<prompt>"`.
-- Use this prompt: "Review the work in this worktree: the commits not yet on origin/main
-  and any uncommitted changes. Did we miss anything? Can we do anything better? Do you
-  agree with the change? Be critical and help me get this right. Cite each finding as
+- Set `<range>` to `<sha>..HEAD`, with `<sha>` from `git merge-base main HEAD`. On main,
+  use `origin/main` in place of `main`. `git diff` then shows only this work.
+- Use this prompt: "Review the work in this worktree: the commits in <range> and any
+  uncommitted changes. Did we miss anything? Can we do anything better? Do you agree
+  with the change? Be critical and help me get this right. Cite each finding as
   file:line. Do not edit files."
 - Run the review in the background. It can outlast the shell timeout.
 - Do not pass `--mode plan` to agy. Headless plan mode denies every shell command.
@@ -103,6 +105,8 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
   - **Batch**: commit each finished section; the user reviews at the end.
 - Fold a follow-up into an unpushed commit: `git commit --fixup`, then
   `git rebase --autosquash`.
+- Do not commit a `mise run format` fix on its own. Fold it into the unpushed commit
+  that it fixes: amend the last commit, or use `--fixup`.
 - If another session staged files, commit with `git commit -- <paths>`. If it staged a
   file you edited, use a temporary `GIT_INDEX_FILE`: `git read-tree HEAD`, then
   `git apply --cached`.
@@ -117,9 +121,10 @@ This file holds the rules that no tool checks. Rationale lives in `docs/`.
 - ASD-STE100: active voice, one idea per sentence, at most 20 words per instruction and
   25 per description.
 - American English. No em dashes and no emojis, in chat too.
+- Do not hard-wrap text that you post to GitHub, such as issue and PR bodies.
 - Lead with the result. No recap or narration.
-- Number suggestions and give each a do/skip call. A skip needs a concrete cost, not low
-  urgency.
+- Number suggestions. Mark finished work "Done". Give open work a do/skip call. A skip
+  needs a concrete cost, not low urgency.
 - Summarize each report in chat. Publish an Artifact only when the user's live message
   asks for one.
 - Write a short prompt for work that needs a fresh session. After a long review, hand
