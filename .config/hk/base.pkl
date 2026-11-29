@@ -33,11 +33,11 @@ local commentFiles = codeFiles + List("*.css")
 // A line that starts with a comment marker. Trailing comments and docstrings are skipped:
 // a regex cannot tell them from a `#` or `"""` inside a string.
 local commentLine = "^[[:space:]]*(#|//|--|/\\*|\\*)"
-// The marker that typos honors. It keeps a value that an external API defines, such as
-// a color name in British English, out of the American English and em dash rules too.
+// The marker comment that `.config/typos.toml` honors, with the same openers. It keeps a
+// value that an external API defines, such as a British color name, out of these rules.
 // A comment closer, such as `-->` or `*/`, can follow it.
-local allowLine = "spellchecker:disable-line[^[:alnum:]_]*$"
-local skipAllowed = "| grep -v -- '\(allowLine)'"
+local allowLine = "(#|//|--|/\\*)[[:space:]]*spellchecker:disable-line[^[:alnum:]_]*$"
+local skipAllowed = "| grep -vE -- '\(allowLine)'"
 
 steps {
   // `correctness` runs actionlint's checks only: zizmor owns the security rules.
@@ -259,7 +259,7 @@ local commentTwins = Map(
   "no-em-dashes-comments", "no-em-dashes",
   "no-emojis-comments", "no-emojis"
 )
-// Only these full steps skip a line that ends with `allowLine`.
+// Only these full steps skip a line that ends in an `allowLine` comment.
 local allowLineSteps = List("no-british-english", "no-em-dashes")
 // A Regex glob gives an empty list, so the twin keeps checking what it matches.
 local function globList(glob: (String | List<String> | Regex)?): List<String> =

@@ -8,7 +8,7 @@ set -euo pipefail
 keep=()
 read -r -d '' -a keep <<<"${UPGRADE_EXCLUDE:-}" || true
 exclude=()
-if [ -z "${usage_tools:-}" ] && [ "${#keep[@]}" -gt 0 ]; then
+if [ "$#" -eq 0 ] && [ "${#keep[@]}" -gt 0 ]; then
   # A narrow COLUMNS wraps the table, which splits long tool names across lines.
   tools="$(COLUMNS=10000 mise ls --current --no-global --no-header | awk '{ print $1 }')"
   for tool in "${keep[@]}"; do
@@ -22,10 +22,8 @@ if [ -z "${usage_tools:-}" ] && [ "${#keep[@]}" -gt 0 ]; then
 fi
 
 # --no-global: a project task must not rewrite ~/.config/mise/config.toml.
-# mise passes usage args only as usage_* variables, and the list must split into words.
 # Bash 3.2 fails on an empty array under `set -u`, so the `+` form expands it.
-# shellcheck disable=SC2086
-mise upgrade --bump --no-global ${exclude[@]+"${exclude[@]}"} ${usage_tools:-}
+mise upgrade --bump --no-global ${exclude[@]+"${exclude[@]}"} "$@"
 # Dependabot cannot bump a FROM tag that reads an ARG, so the tool bump carries it.
 # Quoted, the answer keeps this file valid shell for shellcheck and shfmt.
 docker="false"
