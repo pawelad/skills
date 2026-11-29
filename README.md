@@ -67,7 +67,7 @@ Released under the [Mozilla Public License 2.0][license].
 [docs]: ./docs/README.md
 [license]: ./LICENSE
 [mise]: https://mise.jdx.dev/
-[pi-packages]: https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/packages.md
+[pi-packages]: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md
 [skills-cli]: https://github.com/vercel-labs/skills
 [portfolio-review]: ./skills/finance/portfolio-review/README.md
 [trade-republic]: ./skills/finance/trade-republic/README.md
