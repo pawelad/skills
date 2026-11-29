@@ -83,6 +83,11 @@ steps {
     exclude = List("**/migrations/**")
     check = ".config/hk/checks/check_comment_length.py {{files}}"
   }
+  // The LLM that writes a commit message reads only the worktrunk prompt for its scope.
+  ["commit-prompt-areas"] = new Step {
+    glob = List("cliff.toml", ".config/wt.toml")
+    check = ".config/hk/checks/check_commit_scope.py --prompt .config/wt.toml"
+  }
   ["destroyed-symlinks"] = Builtins.destroyed_symlinks
   ["docs-no-todo"] = new Step {
     glob = List("docs/**/*.md")
@@ -93,7 +98,11 @@ steps {
       fi
       """
   }
-  ["dprint"] = Builtins.dprint
+  // `.config/dprint.json` lists the shared paths for a direct `dprint fmt`, such as an
+  // editor's. Only hk reads a project's `hk-frozen.pkl`.
+  ["dprint"] = (Builtins.dprint) {
+    exclude = frozenPaths
+  }
   ["executable-shebangs"] = new Step {
     glob = List("**/*")
     // A Jinja template runs only after Ansible renders it, which sets the mode there.
@@ -247,7 +256,10 @@ steps {
   }
   ["yamllint"] = Builtins.yamllint
   // Security audits for workflows and actions: injection, credentials, pinning.
-  ["zizmor"] = Builtins.zizmor
+  ["zizmor"] = (Builtins.zizmor) {
+    check { command { argv = List(".config/hk/checks/check_zizmor.py", "{{files}}") } }
+    fix { command { argv = List(".config/hk/checks/check_zizmor.py", "--fix", "{{files}}") } }
+  }
 }
 
 // A project can widen a full-file prose glob. `mise run check` turns off fail-fast, so

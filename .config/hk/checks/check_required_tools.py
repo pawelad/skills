@@ -94,6 +94,17 @@ def outdated(required: str, config: str) -> list[tuple[str, str, str]]:
     return found
 
 
+def channels(required: str, config: str) -> list[tuple[str, str, str]]:
+    """Return (name, channel, configured) for each pinned tool that tracks a channel."""
+    tools = tomllib.loads(config).get("tools", {})
+    found = []
+    for name, _, channel, _ in _requirements(required):
+        configured = _configured_version(tools.get(name))
+        if channel and configured:
+            found.append((name, channel, configured))
+    return found
+
+
 def missing_runtimes(required: str, config: str) -> list[tuple[str, str, str]]:
     """Return fixes for private runtimes, preserving every configured tool version."""
     tools = tomllib.loads(config).get("tools", {})
@@ -125,11 +136,16 @@ def _request(
 def main(args: list[str]) -> int:
     """Print each tool that `mise.toml` lacks or has too old. `--names` prints fixes.
 
+    `--channels` prints `name channel version` for each pinned channel tool.
+
     A fix is a mise request, and a missing tool's minimum follows it as `>=version`.
     """
     required, config = REQUIRED.read_text(), CONFIG.read_text()
     if args == ["--unpinned"]:
         print("\n".join(unpinned(config, required)))
+        return 0
+    if args == ["--channels"]:
+        print("\n".join(" ".join(tool) for tool in channels(required, config)))
         return 0
     tools = missing(required, config)
     old = outdated(required, config)

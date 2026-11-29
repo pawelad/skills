@@ -5,8 +5,9 @@
 """Fail on a changelog commit whose scope is not a `cliff.toml` area.
 
 A `feat`, `fix`, `perf` or breaking commit needs an area scope or a tooling scope.
-With no `cliff.toml`, or an empty `areas` list, every scope passes. The PR title job
-runs this with the runner's `python3`, so it stays stdlib-only.
+With no `cliff.toml`, or an empty `areas` list, every scope passes. `--prompt` checks
+that the worktrunk commit prompt names each area. The PR title job runs this with the
+runner's `python3`, so it stays stdlib-only.
 """
 
 from __future__ import annotations
@@ -78,15 +79,36 @@ def scope_error(message: str, areas: list[str], tooling: list[str]) -> str | Non
     return error
 
 
+def prompt_error(wt_toml: Path, areas: list[str]) -> str | None:
+    """Return why the commit prompt in *wt_toml* misses an area, or None."""
+    if not areas or not wt_toml.is_file():
+        return None
+    config = tomllib.loads(wt_toml.read_text())
+    prompt = config.get("commit", {}).get("generation", {}).get("template-append", "")
+    missing = [a for a in areas if not re.search(rf"(?<![\w-]){a}(?![\w-])", prompt)]
+    if not missing:
+        return None
+    names = ", ".join(areas)
+    return (
+        f"{wt_toml}: template-append names no {', '.join(missing)}, so the LLM that"
+        " writes a commit message guesses the scope. Fix: end template-append with"
+        f' "- Scope a feat, fix or perf with an area that users see: {names}."'
+    )
+
+
 def main(argv: list[str] | None = None, cliff_toml: Path = Path("cliff.toml")) -> int:
-    """Check the subject of a commit message file or of a PR title."""
+    """Check the subject of a commit message file or of a PR title, or a prompt."""
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--file", type=Path, help="Commit message file")
     source.add_argument("--subject", help="Commit subject, such as a PR title")
+    source.add_argument("--prompt", type=Path, help="wt.toml with the commit prompt")
     args = parser.parse_args(argv)
 
-    message = args.subject if args.file is None else args.file.read_text()
+    if args.prompt is not None:
+        message = ""
+    else:
+        message = args.subject if args.file is None else args.file.read_text()
     if not cliff_toml.is_file() or re.match(r"^(fixup|squash|amend)! ", message):
         return 0
     try:
@@ -94,7 +116,10 @@ def main(argv: list[str] | None = None, cliff_toml: Path = Path("cliff.toml")) -
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
-    error = scope_error(message, *scopes)
+    if args.prompt is not None:
+        error = prompt_error(args.prompt, scopes[0])
+    else:
+        error = scope_error(message, *scopes)
     if error is None:
         return 0
     print(error, file=sys.stderr)

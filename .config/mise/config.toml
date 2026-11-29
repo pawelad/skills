@@ -20,6 +20,9 @@ DO_NOT_TRACK = "1"
 WORKTRUNK_FOREGROUND = 1
 # Each worktree and data dir would download every provider again. Only tofu reads it.
 TF_PLUGIN_CACHE_DIR = "{{ env.HOME }}/.cache/opentofu/plugins"
+# The backend-free data dir in the OpenTofu dir, which check:opentofu fills with the
+# providers. A project test that reuses them reads this name. .gitignore repeats it.
+OPENTOFU_VALIDATE_DATA_DIR = ".terraform-validate"
 
 # mise runs one postinstall hook, and this file's hook wins over `mise.toml`.
 # Add project steps to the `install` task instead.

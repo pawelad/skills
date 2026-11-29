@@ -17,6 +17,11 @@
     "**/.copier-answers.yml",
     "**/openspec/changes/archive/**",
     "**/openspec/schemas/**",
+    "**/fixtures/**",
+    "**/testdata/**",
+    "**/__snapshots__/**",
+    "**/generated/**",
+    "**/vendor/**",
     "**/.openspec.yaml"
   ],
   "plugins": [

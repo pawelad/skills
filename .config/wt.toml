@@ -15,5 +15,5 @@ template-append = """
 - Use active voice, one idea per sentence, and American English.
 - No em dashes, no emojis, no Co-Authored-By trailers.
 """
-# Worktrunk reads commit guidance from this file only. Add project rules, such as the
-# changelog areas to scope with, at the end of template-append.
+# Worktrunk reads commit guidance from this file only. Add project rules at the end of
+# template-append. The commit-prompt-areas hk step requires each cliff.toml area there.

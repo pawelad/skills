@@ -184,9 +184,11 @@ backend and needs the operator's login. With `secrets_provider: proton-pass`, a
 `pass-cli info` finds no session. It sets `FNOX_NON_INTERACTIVE=1`, so it never waits on
 a login prompt. Put a project's own `post-start` hooks in that table, because a second
 `[post-start]` header is a TOML error. `check:opentofu` validates with
-`init -backend=false` in its own data directory (`.terraform-validate`), so it needs no
-credentials and leaves the real `.terraform` alone. Run `mise run opentofu:init` once
-per checkout before a plan or apply.
+`init -backend=false` in its own data directory, so it needs no credentials and leaves
+the real `.terraform` alone. `OPENTOFU_VALIDATE_DATA_DIR` names that directory in the
+OpenTofu directory (`.terraform-validate`). A project test that reuses its providers
+reads the variable, so `TF_DATA_DIR` points at the same directory. Run
+`mise run opentofu:init` once per checkout before a plan or apply.
 
 `check:opentofu` never changes `.terraform.lock.hcl`, and it fails when the lock file
 lacks a provider. `mise run opentofu:lock` then adds the hashes for macOS and Linux,
@@ -302,6 +304,9 @@ With areas, the `changelog-scope` commit hook and the PR title job reject a `fea
 `fix`, `perf` or breaking commit without an area scope or a tooling scope. A breaking
 commit has a `!` or a `BREAKING CHANGE:` footer, of any type. The tooling scopes are the
 ones that the `commit_parsers` skip. An empty list, the default, checks nothing.
+Worktrunk's commit prompt must name each area too, or its LLM guesses the scope. The
+`commit-prompt-areas` hk step fails until `template-append` in `.config/wt.toml` lists
+them, and prints the line to add.
 
 ### Operator credentials
 
@@ -404,7 +409,17 @@ again with `gh workflow enable opentofu-state-backup.yml`.
 - File tasks run in the project root, from any directory.
 - mise sets a `usage_*` variable for each `#USAGE` arg and flag. A list arg holds
   shell-quoted words, such as `'a\(b\)'`. A file task reads a list from `"$@"`, which
-  also holds the flags. A TOML task gets no `$@`.
+  also holds the flags. A TOML task gets no `$@`. It sets the list as its arguments with
+  `eval`, which is safe because mise quotes each word:
+
+  ```toml
+  [tasks."test:scripts"]
+  usage = 'arg "[files]..." help="Test files (default: scripts/)"'
+  run = '''
+  eval "set -- ${usage_files:-scripts/}"
+  pytest "$@"
+  '''
+  ```
 
 ### Overriding a shared task
 
@@ -543,7 +558,9 @@ paths = List("docs/legacy/**", "tests/recorded/**")
 
 `base.pkl` adds these paths to the shared ones. hk picks up a new or edited file without
 a change to `hk.pkl`. `mise run audit` reads both files too, so lychee skips the same
-paths.
+paths. The `dprint` step skips them too, so `mise run format` keeps the files as
+written. `.config/dprint.json` excludes the shared paths for a direct `dprint fmt`, such
+as an editor's. To keep an editor off a project path, add it to `dprint.json` too.
 
 To skip paths in only some of those steps, loop over the shared steps in `hk.pkl`
 instead. Add a test of `name` to `when`:
@@ -810,10 +827,14 @@ Notes:
 - `mise run upgrade` bumps the tools in `mise.toml` (`mise upgrade --bump --no-global`),
   then, with the Docker option, the Dockerfile `ARG <TOOL>_VERSION` defaults that copy
   them.
+- A tool that `.config/mise/required-tools` adds from a channel, such as `node@lts`,
+  stays on that channel. The task pins it to `mise latest node@lts`, not to the newest
+  major. A pin newer than the channel stays.
 - To keep a tool at its version, list it in `UPGRADE_EXCLUDE` under `[env]` in
   `mise.toml`, such as `UPGRADE_EXCLUDE = "node"` when Node sets an image runtime.
   Separate names with spaces. A name that no project mise config requests fails the
-  task. `mise run upgrade node` still bumps a listed tool.
+  task. `mise run upgrade node` still bumps a listed tool, and a channel tool to its
+  newest major.
 - Dependabot bumps GitHub Actions and the package ecosystems monthly. It has no
   ecosystem for `mise.toml`.
 - `dependabot.yml` is merged. Put a project key, such as an `ignore` rule, in the shared
@@ -847,10 +868,10 @@ hk cannot load the shared config, so setup raises the pin to the minimum and the
 names the tool when it is too old. Other pins above the minimum stay as they are. Setup
 adds a missing tool at its newest allowed release, or at the minimum when that is newer.
 A line such as `node@lts` adds a missing tool from that channel, as a new project seeds
-it. A selector such as `yamllint[python=3.14]` also repairs the tool's private runtime
-without changing its configured version. Other options, such as
-`github:github/gh-actions-lock[bin=gh-actions-lock]`, go into the entry that setup adds.
-`setup` preserves other inline tool options.
+it, and `mise run upgrade` keeps it there. A selector such as `yamllint[python=3.14]`
+also repairs the tool's private runtime without changing its configured version. Other
+options, such as `github:github/gh-actions-lock[bin=gh-actions-lock]`, go into the entry
+that setup adds. `setup` preserves other inline tool options.
 
 Run Copier only through this task. Copier commits in temporary repos, and global hk
 hooks there drop `mise.lock` from the update. The task runs Copier with `HK=0`.

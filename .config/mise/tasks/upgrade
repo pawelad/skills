@@ -21,9 +21,34 @@ if [ "$#" -eq 0 ] && [ "${#keep[@]}" -gt 0 ]; then
   echo "upgrade: keeping ${keep[*]}"
 fi
 
+# --bump moves a channel tool, such as node@lts, to the newest major, which can be off
+# its channel. Such a tool moves to the newest release of its channel instead.
+channels=()
+if [ "$#" -eq 0 ]; then
+  found="$(.config/hk/checks/check_required_tools.py --channels)"
+  while read -r tool channel version; do
+    [ -n "$tool" ] || continue
+    # Bash 3.2 fails on an empty array under `set -u`, so the `+` form expands it.
+    case " ${keep[*]+${keep[*]}} " in *" $tool "*) continue ;; esac
+    exclude+=(--exclude "$tool")
+    channels+=("$tool $channel $version")
+  done <<<"$found"
+fi
+
 # --no-global: a project task must not rewrite ~/.config/mise/config.toml.
-# Bash 3.2 fails on an empty array under `set -u`, so the `+` form expands it.
 mise upgrade --bump --no-global ${exclude[@]+"${exclude[@]}"} "$@"
+for entry in ${channels[@]+"${channels[@]}"}; do
+  read -r tool channel version <<<"$entry"
+  # `mise latest` applies minimum_release_age, as setup does.
+  latest="$(mise latest "$tool@$channel" || true)"
+  if [ -z "$latest" ]; then
+    echo "upgrade: mise latest found no $channel release of $tool, so it stays at $version" >&2
+  # A newer pin, such as one from `mise run upgrade $tool`, stays.
+  elif [ "$(printf '%s\n' "$version" "$latest" | sort -V | tail -n 1)" != "$version" ]; then
+    echo "upgrade: moving $tool from $version to $latest, the newest $channel release"
+    mise use --path mise.toml --pin "$tool@$latest"
+  fi
+done
 # Dependabot cannot bump a FROM tag that reads an ARG, so the tool bump carries it.
 # Quoted, the answer keeps this file valid shell for shellcheck and shfmt.
 docker="false"

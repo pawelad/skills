@@ -214,7 +214,17 @@ def without_clashes(paths: list[str]) -> list[list[str]]:
 def mypy(*args: str) -> int:
     """Run the project's mypy, so every file shares its `[tool.mypy]` settings."""
     command = ["uv", "run", "mypy", *args]
-    return subprocess.run(command, env=BASE_ENV, check=False).returncode  # noqa: S603
+    run = subprocess.run(  # noqa: S603
+        command, capture_output=True, text=True, env=BASE_ENV, check=False
+    )
+    # hk prints each call's "Success" line in CI logs, so a clean call drops only it.
+    stdout = run.stdout
+    if run.returncode == 0:
+        lines = stdout.splitlines(keepends=True)
+        stdout = "".join(line for line in lines if not line.startswith("Success: "))
+    sys.stdout.write(stdout)
+    sys.stderr.write(run.stderr)
+    return run.returncode
 
 
 def main(argv: list[str]) -> int:
