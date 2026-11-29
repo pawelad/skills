@@ -35,7 +35,8 @@ local commentFiles = codeFiles + List("*.css")
 local commentLine = "^[[:space:]]*(#|//|--|/\\*|\\*)"
 // The marker that typos honors. It keeps a value that an external API defines, such as
 // a color name in British English, out of the American English and em dash rules too.
-local allowLine = "spellchecker:disable-line$"
+// A comment closer, such as `-->` or `*/`, can follow it.
+local allowLine = "spellchecker:disable-line[^[:alnum:]_]*$"
 local skipAllowed = "| grep -v -- '\(allowLine)'"
 
 steps {
@@ -130,13 +131,23 @@ steps {
   ["forbid-submodules"] = Builtins.forbid_submodules
   // Offline, so it checks relative links only. `mise run audit` checks the URLs. A root
   // `lychee.toml` layers on the shared config, which lychee would not load by itself.
+  // lychee applies its `exclude_path` only to files that it finds, so the step keeps
+  // only the files that a walk finds.
   ["lychee"] = (Builtins.lychee) {
     glob = List("*.md")
     exclude = frozenPaths
     check = """
       config='--config .config/lychee.toml'
-      if [ -f lychee.toml ]; then config="$config --config lychee.toml"; fi
-      lychee --offline --no-progress $config {{files}}
+      set -- {{files}}
+      if [ -f lychee.toml ]; then
+        config="$config --config lychee.toml"
+        found="$(lychee --offline --dump-inputs --hidden $config .)" || exit 1
+        for file do
+          shift
+          if printf '%s\\n' "$found" | grep -qFx -- "./$file"; then set -- "$@" "$file"; fi
+        done
+      fi
+      if [ "$#" -gt 0 ]; then lychee --offline --no-progress $config "$@"; fi
       """
   }
   ["mixed-line-ending"] = Builtins.mixed_line_ending
@@ -253,8 +264,24 @@ local allowLineSteps = List("no-british-english", "no-em-dashes")
 // A Regex glob gives an empty list, so the twin keeps checking what it matches.
 local function globList(glob: (String | List<String> | Regex)?): List<String> =
   if (glob is String) List(glob) else if (glob is List<String>) glob else List()
-// A Markdown or text path never matches a twin's glob, so excluding it drops no check.
-local function codeExclude(p: String): Boolean = !p.endsWith(".md") && !p.endsWith(".txt")
+// hk matches a glob from the root, and its `*` also matches a slash.
+local function globRegex(glob: String): Regex = Regex(glob.replaceAllMapped(Regex(#"\*\*/|\*\*|\*|\?|\[!|[{},.+()|^$\\]"#), (m) ->
+  if (m.value == "**/") "(.*/)?"
+  else if (m.value == "**" || m.value == "*") ".*"
+  else if (m.value == "?") "."
+  else if (m.value == "[!") "[^"
+  else if (m.value == "{") "("
+  else if (m.value == "}") ")"
+  else if (m.value == ",") "|"
+  else "\\" + m.value
+))
+// An exclude is a glob, so the test puts `x` in place of each wildcard: `*.json` becomes
+// `x.json`. hk also skips the files under an excluded directory, so an exclude that ends
+// in a wildcard or a slash, or whose last name has no dot, can hold any file.
+local function twinChecks(twinGlob: (String | List<String> | Regex)?, p: String): Boolean =
+  let (sample = p.replaceAll(Regex(#"\*\*|\*|\?"#), "x"))
+  p.matches(Regex(#".*[*?\]}/]|(.*/)?[^./]+"#))
+    || (if (twinGlob is Regex) sample.matches(twinGlob) else globList(twinGlob).any((g) -> sample.matches(globRegex(g))))
 
 // `check`, `fix` and `pre-commit` are implicit hooks built from `steps`.
 hooks {
@@ -265,7 +292,7 @@ hooks {
           // A path that only the widened full step excludes would then lose its comment check.
           [twin] =
             let (widened = globList(module.steps[full].glob).filter((g) -> !proseFiles.contains(g)))
-            let (fullOnly = globList(module.steps[full].exclude).filter((p) -> codeExclude(p) && !(module.steps[twin].exclude as List).contains(p)))
+            let (fullOnly = globList(module.steps[full].exclude).filter((p) -> twinChecks(module.steps[twin].glob, p) && !(module.steps[twin].exclude as List).contains(p)))
             let (marker = if (allowLineSteps.contains(full)) "mark the line spellchecker:disable-line, " else "")
             if (!widened.isEmpty && !fullOnly.isEmpty)
               throw("\(full) widens its glob and excludes \(fullOnly.join(", ")), which \(twin) checks. Fix: \(marker)exclude the path from \(twin) too, or list it in hk-frozen.pkl.")

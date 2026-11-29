@@ -5,13 +5,5 @@ accept = ["200..=299", "429"]
 max_retries = 4
 retry_wait_time = 5
 timeout = 20
-# The paths in `.config/hk/frozen.pkl`: text that another program wrote.
-exclude_path = [
-  "/openspec/changes/archive/",
-  "/openspec/schemas/",
-  "/fixtures/",
-  "/testdata/",
-  "/__snapshots__/",
-  "/generated/",
-  "/vendor/",
-]
+# No frozen paths here: `mise run audit` reads them from the hk files, and hk filters
+# the files that its lychee step gets.

@@ -5,9 +5,40 @@ set -euo pipefail
 # A root lychee.toml layers on the shared config, as in the lychee hk step.
 config=(--config .config/lychee.toml)
 if [ -f lychee.toml ]; then config+=(--config lychee.toml); fi
+
+# lychee matches a regex against `./<path>`, so each frozen glob becomes one. The files
+# are the ones that base.pkl imports, so the hk steps and this audit skip the same paths.
+# hk matches a glob from the root, its `*` also matches a slash, and it skips the files
+# under an excluded directory.
+glob_to_regex() {
+  perl -e '
+    my $glob = shift;
+    $glob =~ s{/+$}{};
+    my $regex = "";
+    for my $part (split m{(\*\*/|\*\*|\*|\?|[{},])}, $glob) {
+      if ($part eq "**/") { $regex .= "(.*/)?" }
+      elsif ($part eq "**" || $part eq "*") { $regex .= ".*" }
+      elsif ($part eq "?") { $regex .= "." }
+      elsif ($part eq "{") { $regex .= "(" }
+      elsif ($part eq "}") { $regex .= ")" }
+      elsif ($part eq ",") { $regex .= "|" }
+      else { $part =~ s{([.+()|^\$\\])}{\\$1}g; $part =~ s{\[!}{[^}g; $regex .= $part }
+    }
+    print "^\\./$regex(/.*)?\$";
+  ' "$1"
+}
+shopt -s nullglob
+excludes=()
+for file in .config/hk/frozen.pkl hk-frozen*.pkl; do
+  globs="$(pkl eval -x 'paths.join("\n")' "$file")"
+  while IFS= read -r glob; do
+    if [ -n "$glob" ]; then excludes+=(--exclude-path "$(glob_to_regex "$glob")"); fi
+  done <<<"$globs"
+done
+
 # lychee checks github.com links through the API, which limits calls without a token.
 if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null && token="$(gh auth token 2>/dev/null)"; then
   export GITHUB_TOKEN="$token"
 fi
 # lychee finds the files itself, so it skips gitignored and excluded paths without a warning.
-lychee --no-progress "${config[@]}" --hidden --extensions md .
+lychee --no-progress "${config[@]}" "${excludes[@]}" --hidden --extensions md .

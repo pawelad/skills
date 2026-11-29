@@ -1,5 +1,5 @@
 # Written by Copier. Do not edit: `mise run template:update` reads it.
-_commit: v0.5.0
+_commit: v0.5.1
 _src_path: gh:pawelad/cubert
 ansible: false
 changelog: true

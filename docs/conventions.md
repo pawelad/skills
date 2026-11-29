@@ -411,9 +411,12 @@ the TOML task sets wins, and the rest come from the file. Give an override its o
 `run`: an override with only `depends` still runs the shared body after them. Replace
 `install` this way, or `setup` if the project needs more steps.
 
-A file task does not override a shared task. mise runs one file task per name and picks
-it by directory, with no warning. The `.config/mise/tasks/` file beats `mise-tasks/`.
-The `task-names` hk step fails when two task directories define the same name.
+A file task does not override a shared task. Of two files with one name, mise runs the
+file in the earlier directory, with no warning. The `.config/mise/tasks/` file beats
+`mise-tasks/`. mise drops an extension, as in `deploy.sh`, only when no file without one
+has the name. Files that then share a name, such as `deploy.sh` and `deploy.py`, all run
+at once. The `task-names` hk step fails on each such clash, in one directory or across
+directories.
 
 mise runs only one `postinstall` hook, and the hook in `.config/mise/config.toml` wins.
 Put project install steps in the `install` task.
@@ -537,11 +540,8 @@ paths = List("docs/legacy/**", "tests/recorded/**")
 ```
 
 `base.pkl` adds these paths to the shared ones. hk picks up a new or edited file without
-a change to `hk.pkl`.
-
-`mise run audit` runs lychee on the whole tree, so it does not read these paths. Add
-each path to `exclude_path` in a root `lychee.toml` as `/<dir>/`, such as
-`"/docs/legacy/"`. lychee adds this list to the shared one.
+a change to `hk.pkl`. `mise run audit` reads both files too, so lychee skips the same
+paths.
 
 To skip paths in only some of those steps, loop over the shared steps in `hk.pkl`
 instead. Add a test of `name` to `when`:
@@ -584,11 +584,14 @@ steps {
 ```
 
 In `mise run check`, each `-comments` twin then skips those globs, so an error prints
-once. To keep a value as written in such a file, mark its line with
-`spellchecker:disable-line`. Do not exclude the file from the widened step alone. In
-`mise run check`, the twin skips the widened glob, so no step would check the file's
-comments. hk refuses to load such a config. To skip a whole file, exclude it from the
-twin too, or list it in `hk-frozen.pkl`.
+once. The other hooks keep fail-fast, so they stop at the first error, and the twins
+still run on those globs. To keep a value as written in such a file, mark its line with
+`spellchecker:disable-line`. Do not exclude a file that the twin's glob matches, such as
+a `*.yaml` file, or a directory from the widened step alone. In `mise run check`, the
+twin skips the widened glob, so no step would check the file's comments. hk refuses to
+load such a config. To skip a whole file, exclude it from the twin too, or list it in
+`hk-frozen.pkl`. A file that the twin's glob does not match, such as a `*.json` file,
+needs no twin exclude.
 
 Pkl rejects a second entry for one step in a `steps` block. With the loop above, define
 `userText` next to `frozenPaths` and set the glob inside the loop:
@@ -623,7 +626,8 @@ Three hk steps cover what the formatters and linters miss:
 - `typos` checks spelling in text files, and the prose rules keep American English. It
   only reports, with no fixer, so a false positive is never rewritten. A project adds
   words in a root `typos.toml`, which layers on `.config/typos.toml`. A line that ends
-  in a `spellchecker:disable-line` comment is skipped. The American English and em dash
+  in a `spellchecker:disable-line` comment is skipped, such as
+  `<!-- spellchecker:disable-line -->` in Markdown. The American English and em dash
   rules skip it too, and their fixers leave it as written. Use it for a value that an
   external API defines, such as a color name in British English.
 - `betterleaks` scans for tokens, passwords and keys. A false positive gets a
