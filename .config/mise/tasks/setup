@@ -61,6 +61,8 @@ if [ -n "$missing" ]; then
   pin $missing
 fi
 
+# ansible-lint imports its own ansible-core, which must match the pin set above.
+.config/hk/checks/check_required_tools.py --fix-shared-pins
 mise install
 
 # Workflows name tags, and GitHub runs the commits in actions.lock. Generated, not

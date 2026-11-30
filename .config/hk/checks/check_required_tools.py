@@ -11,6 +11,7 @@ A template update can add a tool or raise its minimum in `.config/mise/required-
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -125,6 +126,58 @@ def missing_runtimes(required: str, config: str) -> list[tuple[str, str, str]]:
     return found
 
 
+# A tool that imports another tool's package installs its own copy. Its `with` pins that
+# copy to the other tool's version, so lint checks against the core that deploys use.
+# mise cannot point a `with` entry at another tool's version, so setup copies it.
+SHARED = {"pypi:ansible-lint": ("ansible-core", "pypi:ansible-core")}
+
+
+def shared_pins(config: str) -> list[tuple[str, str, list[str]]]:
+    """Return (tool, wanted `with` entry, stale entries) for each drifted shared pin."""
+    tools = tomllib.loads(config).get("tools", {})
+    found = []
+    for tool, (package, source) in SHARED.items():
+        spec, version = tools.get(tool), _configured_version(tools.get(source))
+        if not isinstance(spec, dict) or not version:
+            continue
+        wanted = f"{package}=={version}"
+        entries = spec.get("with", [])
+        if isinstance(entries, str):
+            entries = [entry.strip() for entry in entries.split(",") if entry.strip()]
+        stale = [
+            entry
+            for entry in entries
+            if re.match(rf"{re.escape(package)}\b(?!-)", entry) and entry != wanted
+        ]
+        if stale or wanted not in entries:
+            found.append((tool, wanted, stale))
+    return found
+
+
+def fix_shared_pins(config: str) -> None:
+    """Rewrite each drifted shared pin with `mise config set`, keeping other entries."""
+    tools = tomllib.loads(config).get("tools", {})
+    drifted = shared_pins(config)
+    for tool, wanted, stale in drifted:
+        # `mise config set --append` edits only a list.
+        if isinstance(tools[tool].get("with"), str):
+            sys.exit(f"{CONFIG}: write the `with` of {tool} as a list, then rerun.")
+        print(f"Pinning {wanted} in the `with` of {tool}")
+        key = f'tools."{tool}".with'
+        for entry in stale:
+            _mise("config", "set", "--file", str(CONFIG), "--remove", key, entry)
+        _mise("config", "set", "--file", str(CONFIG), "--append", key, wanted)
+        # mise.lock records the option, and `mise install --locked` in CI checks it.
+        _mise("install", tool)
+    if drifted:
+        # `mise config set` spaces an inline table in a way that dprint rejects.
+        _mise("exec", "--", "dprint", "fmt", str(CONFIG))
+
+
+def _mise(*args: str) -> None:
+    subprocess.run(["mise", *args], check=True)  # noqa: S603, S607
+
+
 def _request(
     name: str, version: str | None, options: str | None, minimum: str | None = None
 ) -> str:
@@ -137,6 +190,7 @@ def main(args: list[str]) -> int:
     """Print each tool that `mise.toml` lacks or has too old. `--names` prints fixes.
 
     `--channels` prints `name channel version` for each pinned channel tool.
+    `--fix-shared-pins` rewrites each drifted shared pin through `mise config set`.
 
     A fix is a mise request, and a missing tool's minimum follows it as `>=version`.
     """
@@ -147,9 +201,13 @@ def main(args: list[str]) -> int:
     if args == ["--channels"]:
         print("\n".join(" ".join(tool) for tool in channels(required, config)))
         return 0
+    if args == ["--fix-shared-pins"]:
+        fix_shared_pins(config)
+        return 0
     tools = missing(required, config)
     old = outdated(required, config)
     runtimes = missing_runtimes(required, config)
+    shared = shared_pins(config)
     if args == ["--names"]:
         requirements = {
             name: (channel, options, minimum)
@@ -176,9 +234,11 @@ def main(args: list[str]) -> int:
         print(
             f"{CONFIG}: {name} needs private Python {runtime} for its dependency graph."
         )
-    if tools or old or runtimes:
+    for tool, wanted, _ in shared:
+        print(f"{CONFIG}: {tool} needs {wanted} in its `with`, to match the project.")
+    if tools or old or runtimes or shared:
         print("Fix: mise run setup")
-    return int(bool(tools or old or runtimes))
+    return int(bool(tools or old or runtimes or shared))
 
 
 if __name__ == "__main__":

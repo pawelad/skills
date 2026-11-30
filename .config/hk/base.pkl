@@ -52,11 +52,12 @@ steps {
   }
   // Finds private keys, tokens and passwords. betterleaks auto-loads a repository config
   // only with an unsafe flag, so a root `.betterleaks.toml` loads through `--config`.
+  // `--log-level warn` drops the clean-run info lines. `--verbose` prints the findings.
   ["betterleaks"] = (Builtins.betterleaks) {
     check = """
       config=''
       if [ -f .betterleaks.toml ]; then config='--config .betterleaks.toml'; fi
-      betterleaks dir --redact --verbose --no-banner $config {{files}}
+      betterleaks dir --redact --verbose --no-banner --no-color --log-level warn $config {{files}}
       """
   }
   // Offline coverage only: `mise run audit` checks that GitHub would run each locked

@@ -215,6 +215,11 @@ resolves `extends` from the working directory, and ansible-lint runs in `<ansibl
 The hook runs ansible-lint with `--offline`, so it lints against the collections that
 `ansible:install` installed and never downloads them.
 
+ansible-lint imports its own copy of ansible-core. `setup` and `upgrade` pin that copy
+to the `pypi:ansible-core` version, through the `with` option of `pypi:ansible-lint` in
+`mise.toml`. Lint then checks against the core that deploys use. The `required-tools`
+hook fails when the two drift.
+
 `ansible:install` installs exactly the collections that `<ansible_dir>/requirements.yml`
 pins, into `<ansible_dir>/collections`. Each pin needs an exact version, such as
 `version: "1.2.3"`. Pin each dependency of a pinned collection too, or the task stops
@@ -831,14 +836,20 @@ Notes:
   stays on that channel. The task pins it to `mise latest node@lts`, not to the newest
   major. A pin newer than the channel stays.
 - To keep a tool at its version, list it in `UPGRADE_EXCLUDE` under `[env]` in
-  `mise.toml`, such as `UPGRADE_EXCLUDE = "node"` when Node sets an image runtime.
-  Separate names with spaces. A name that no project mise config requests fails the
-  task. `mise run upgrade node` still bumps a listed tool, and a channel tool to its
-  newest major.
-- To keep a tool on its major and still take its patches, list it in
-  `UPGRADE_KEEP_MAJOR`, such as `UPGRADE_KEEP_MAJOR = "node"`. The task pins it to
-  `mise latest node@24` for a `node = "24.22.1"` pin. This list overrides the tool's
+  `mise.toml`, such as `UPGRADE_EXCLUDE = "caddy"` when it must match a server's
+  release. Separate names with spaces. A name that no project mise config requests fails
+  the task. `mise run upgrade caddy` still bumps a listed tool, and a channel tool to
+  its newest major.
+- To keep a tool on a release line and still take its patches, list it with its line in
+  `UPGRADE_KEEP_LINE`, such as `UPGRADE_KEEP_LINE = "node@24 python@3.14 dprint@0.64"`.
+  The task pins each tool to `mise latest <tool>@<line>`. This list overrides the tool's
   channel. A tool cannot be in both lists.
+- Pick the line that the tool keeps compatible. For Node it is the major, for Python and
+  a 0.x tool it is the minor. Give an image runtime from a Dockerfile `ARG` a line. Its
+  image then takes patches on that line, and `.python-version` stays valid.
+- To move a tool to a new line, change its line and run `mise run upgrade`. Then update
+  the files that copy the version, such as `.python-version`. A pin past its line, such
+  as one from `mise run upgrade python`, fails the task until you raise the line.
 - Dependabot bumps GitHub Actions and the package ecosystems monthly. It has no
   ecosystem for `mise.toml`.
 - `dependabot.yml` is merged. Put a project key, such as an `ignore` rule, in the shared

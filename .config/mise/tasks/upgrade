@@ -1,17 +1,34 @@
 #!/usr/bin/env bash
-#MISE description="Upgrade the tools in mise.toml (all, or the named ones). UPGRADE_EXCLUDE lists tools to keep, UPGRADE_KEEP_MAJOR tools to keep on their major"
+#MISE description="Upgrade the tools in mise.toml (all, or the named ones). UPGRADE_EXCLUDE lists tools to keep, UPGRADE_KEEP_LINE tools to keep on a line, such as python@3.14"
 #USAGE arg "[tools]..." help="Tools to upgrade"
 set -euo pipefail
 
-# Named tools override UPGRADE_EXCLUDE and UPGRADE_KEEP_MAJOR. mise ignores an unknown
+# UPGRADE_KEEP_LINE replaced UPGRADE_KEEP_MAJOR. Ignored, it would let its tools jump a
+# major, so the task names the replacement value instead.
+retired=()
+read -r -d '' -a retired <<<"${UPGRADE_KEEP_MAJOR:-}" || true
+if [ "${#retired[@]}" -gt 0 ]; then
+  listed="$(COLUMNS=10000 mise ls --current --no-global --no-header)"
+  suggest=()
+  for tool in "${retired[@]}"; do
+    # A 0.x release breaks on a minor bump, so its line is the major and the minor.
+    line="$(awk -v tool="$tool" '$1 == tool { sub(/^v/, "", $NF); split($NF, v, "."); print (v[1] == "0" ? v[1] "." v[2] : v[1]); exit }' <<<"$listed")"
+    suggest+=("$tool@${line:-<line>}")
+  done
+  echo "upgrade: UPGRADE_KEEP_LINE replaces UPGRADE_KEEP_MAJOR. Set UPGRADE_KEEP_LINE = \"${suggest[*]}\"" >&2
+  exit 2
+fi
+
+# Named tools override UPGRADE_EXCLUDE and UPGRADE_KEEP_LINE. mise ignores an unknown
 # --exclude, so a typo would upgrade the tool that it meant to keep.
 keep=()
 read -r -d '' -a keep <<<"${UPGRADE_EXCLUDE:-}" || true
-majors=()
-read -r -d '' -a majors <<<"${UPGRADE_KEEP_MAJOR:-}" || true
+entries=()
+read -r -d '' -a entries <<<"${UPGRADE_KEEP_LINE:-}" || true
+held=()
 exclude=()
 lines=()
-if [ "$#" -eq 0 ] && [ "$((${#keep[@]} + ${#majors[@]}))" -gt 0 ]; then
+if [ "$#" -eq 0 ] && [ "$((${#keep[@]} + ${#entries[@]}))" -gt 0 ]; then
   # A narrow COLUMNS wraps the table, which splits long tool names across lines.
   listed="$(COLUMNS=10000 mise ls --current --no-global --no-header)"
   tools="$(awk '{ print $1 }' <<<"$listed")"
@@ -23,22 +40,44 @@ if [ "$#" -eq 0 ] && [ "$((${#keep[@]} + ${#majors[@]}))" -gt 0 ]; then
     fi
     exclude+=(--exclude "$tool")
   done
-  for tool in ${majors[@]+"${majors[@]}"}; do
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    # The last @ splits the line off, so npm:@scope/name@1 keeps its scope.
+    tool="${entry%@*}" line="${entry##*@}"
+    # sort -V compares only numbers, so a line such as v24 or lts would pass every pin.
+    if [ "$tool" = "$entry" ] || [ -z "$tool" ] || ! grep -qxE '[0-9]+(\.[0-9]+)*' <<<"$line"; then
+      echo "upgrade: UPGRADE_KEEP_LINE entry $entry needs a tool and a numeric line, such as python@3.14" >&2
+      exit 2
+    fi
     if ! grep -qxF -- "$tool" <<<"$tools"; then
-      echo "upgrade: UPGRADE_KEEP_MAJOR names $tool, which no project mise config requests" >&2
+      echo "upgrade: UPGRADE_KEEP_LINE names $tool, which no project mise config requests" >&2
       exit 2
     fi
     case " ${keep[*]+${keep[*]}} " in *" $tool "*)
-      echo "upgrade: $tool is in UPGRADE_EXCLUDE and UPGRADE_KEEP_MAJOR, so remove it from one" >&2
+      echo "upgrade: $tool is in UPGRADE_EXCLUDE and UPGRADE_KEEP_LINE, so remove it from one" >&2
+      exit 2
+      ;;
+    esac
+    case " ${held[*]+${held[*]}} " in *" $tool "*)
+      echo "upgrade: UPGRADE_KEEP_LINE lists $tool twice, so keep one line" >&2
       exit 2
       ;;
     esac
     version="$(awk -v tool="$tool" '$1 == tool { print $NF; exit }' <<<"$listed")"
+    version="${version#v}"
+    # A pin below its line moves up to it. A pin above it would move back down.
+    case "$version" in "$line" | "$line".*) ;; *)
+      if [ "$(printf '%s\n' "$version" "$line" | sort -V | tail -n 1)" = "$version" ]; then
+        echo "upgrade: $tool $version is past its line $line in UPGRADE_KEEP_LINE, so raise the line" >&2
+        exit 2
+      fi
+      ;;
+    esac
+    held+=("$tool")
     exclude+=(--exclude "$tool")
-    lines+=("$tool ${version%%.*} $version")
+    lines+=("$tool $line $version")
   done
   if [ "${#keep[@]}" -gt 0 ]; then echo "upgrade: keeping ${keep[*]}"; fi
-  if [ "${#majors[@]}" -gt 0 ]; then echo "upgrade: keeping the major of ${majors[*]}"; fi
+  if [ "${#entries[@]}" -gt 0 ]; then echo "upgrade: keeping ${entries[*]} on their lines"; fi
 fi
 
 # --bump moves a channel tool, such as node@lts, to the newest major, which can be off
@@ -47,7 +86,7 @@ if [ "$#" -eq 0 ]; then
   found="$(.config/hk/checks/check_required_tools.py --channels)"
   while read -r tool channel version; do
     [ -n "$tool" ] || continue
-    case " ${keep[*]+${keep[*]}} ${majors[*]+${majors[*]}} " in *" $tool "*) continue ;; esac
+    case " ${keep[*]+${keep[*]}} ${held[*]+${held[*]}} " in *" $tool "*) continue ;; esac
     exclude+=(--exclude "$tool")
     lines+=("$tool $channel $version")
   done <<<"$found"
@@ -55,7 +94,8 @@ fi
 
 # --no-global: a project task must not rewrite ~/.config/mise/config.toml.
 mise upgrade --bump --no-global ${exclude[@]+"${exclude[@]}"} "$@"
-# Each line is a tool, the line that it stays on (a channel or a major) and its version.
+# Each entry is a tool, the line that it stays on (a channel or a version prefix) and its
+# version.
 for entry in ${lines[@]+"${lines[@]}"}; do
   read -r tool channel version <<<"$entry"
   # `mise latest` applies minimum_release_age, as setup does.
@@ -68,6 +108,8 @@ for entry in ${lines[@]+"${lines[@]}"}; do
     mise use --path mise.toml --pin "$tool@$latest"
   fi
 done
+# A bumped ansible-core moves the copy that ansible-lint imports too.
+.config/hk/checks/check_required_tools.py --fix-shared-pins
 # Dependabot cannot bump a FROM tag that reads an ARG, so the tool bump carries it.
 # Quoted, the answer keeps this file valid shell for shellcheck and shfmt.
 docker="false"
