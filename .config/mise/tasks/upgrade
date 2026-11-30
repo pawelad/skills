@@ -1,43 +1,62 @@
 #!/usr/bin/env bash
-#MISE description="Upgrade the tools in mise.toml (all, or the named ones). UPGRADE_EXCLUDE lists tools to keep"
+#MISE description="Upgrade the tools in mise.toml (all, or the named ones). UPGRADE_EXCLUDE lists tools to keep, UPGRADE_KEEP_MAJOR tools to keep on their major"
 #USAGE arg "[tools]..." help="Tools to upgrade"
 set -euo pipefail
 
-# Named tools override UPGRADE_EXCLUDE. mise ignores an unknown --exclude, so a typo
-# would upgrade the tool that it meant to keep.
+# Named tools override UPGRADE_EXCLUDE and UPGRADE_KEEP_MAJOR. mise ignores an unknown
+# --exclude, so a typo would upgrade the tool that it meant to keep.
 keep=()
 read -r -d '' -a keep <<<"${UPGRADE_EXCLUDE:-}" || true
+majors=()
+read -r -d '' -a majors <<<"${UPGRADE_KEEP_MAJOR:-}" || true
 exclude=()
-if [ "$#" -eq 0 ] && [ "${#keep[@]}" -gt 0 ]; then
+lines=()
+if [ "$#" -eq 0 ] && [ "$((${#keep[@]} + ${#majors[@]}))" -gt 0 ]; then
   # A narrow COLUMNS wraps the table, which splits long tool names across lines.
-  tools="$(COLUMNS=10000 mise ls --current --no-global --no-header | awk '{ print $1 }')"
-  for tool in "${keep[@]}"; do
+  listed="$(COLUMNS=10000 mise ls --current --no-global --no-header)"
+  tools="$(awk '{ print $1 }' <<<"$listed")"
+  # Bash 3.2 fails on an empty array under `set -u`, so the `+` form expands it.
+  for tool in ${keep[@]+"${keep[@]}"}; do
     if ! grep -qxF -- "$tool" <<<"$tools"; then
       echo "upgrade: UPGRADE_EXCLUDE names $tool, which no project mise config requests" >&2
       exit 2
     fi
     exclude+=(--exclude "$tool")
   done
-  echo "upgrade: keeping ${keep[*]}"
+  for tool in ${majors[@]+"${majors[@]}"}; do
+    if ! grep -qxF -- "$tool" <<<"$tools"; then
+      echo "upgrade: UPGRADE_KEEP_MAJOR names $tool, which no project mise config requests" >&2
+      exit 2
+    fi
+    case " ${keep[*]+${keep[*]}} " in *" $tool "*)
+      echo "upgrade: $tool is in UPGRADE_EXCLUDE and UPGRADE_KEEP_MAJOR, so remove it from one" >&2
+      exit 2
+      ;;
+    esac
+    version="$(awk -v tool="$tool" '$1 == tool { print $NF; exit }' <<<"$listed")"
+    exclude+=(--exclude "$tool")
+    lines+=("$tool ${version%%.*} $version")
+  done
+  if [ "${#keep[@]}" -gt 0 ]; then echo "upgrade: keeping ${keep[*]}"; fi
+  if [ "${#majors[@]}" -gt 0 ]; then echo "upgrade: keeping the major of ${majors[*]}"; fi
 fi
 
 # --bump moves a channel tool, such as node@lts, to the newest major, which can be off
 # its channel. Such a tool moves to the newest release of its channel instead.
-channels=()
 if [ "$#" -eq 0 ]; then
   found="$(.config/hk/checks/check_required_tools.py --channels)"
   while read -r tool channel version; do
     [ -n "$tool" ] || continue
-    # Bash 3.2 fails on an empty array under `set -u`, so the `+` form expands it.
-    case " ${keep[*]+${keep[*]}} " in *" $tool "*) continue ;; esac
+    case " ${keep[*]+${keep[*]}} ${majors[*]+${majors[*]}} " in *" $tool "*) continue ;; esac
     exclude+=(--exclude "$tool")
-    channels+=("$tool $channel $version")
+    lines+=("$tool $channel $version")
   done <<<"$found"
 fi
 
 # --no-global: a project task must not rewrite ~/.config/mise/config.toml.
 mise upgrade --bump --no-global ${exclude[@]+"${exclude[@]}"} "$@"
-for entry in ${channels[@]+"${channels[@]}"}; do
+# Each line is a tool, the line that it stays on (a channel or a major) and its version.
+for entry in ${lines[@]+"${lines[@]}"}; do
   read -r tool channel version <<<"$entry"
   # `mise latest` applies minimum_release_age, as setup does.
   latest="$(mise latest "$tool@$channel" || true)"

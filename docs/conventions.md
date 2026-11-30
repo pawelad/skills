@@ -835,6 +835,10 @@ Notes:
   Separate names with spaces. A name that no project mise config requests fails the
   task. `mise run upgrade node` still bumps a listed tool, and a channel tool to its
   newest major.
+- To keep a tool on its major and still take its patches, list it in
+  `UPGRADE_KEEP_MAJOR`, such as `UPGRADE_KEEP_MAJOR = "node"`. The task pins it to
+  `mise latest node@24` for a `node = "24.22.1"` pin. This list overrides the tool's
+  channel. A tool cannot be in both lists.
 - Dependabot bumps GitHub Actions and the package ecosystems monthly. It has no
   ecosystem for `mise.toml`.
 - `dependabot.yml` is merged. Put a project key, such as an `ignore` rule, in the shared
