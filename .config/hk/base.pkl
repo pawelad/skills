@@ -62,11 +62,13 @@ steps {
   }
   // Offline coverage only: `mise run audit` checks that GitHub would run each locked
   // commit. No fixer: relocking calls the GitHub API, and `mise run format` stays offline.
-  // A lockfile entry also covers each action that a composite action calls.
+  // A lockfile entry also covers each action that a composite action calls. It prints
+  // its findings and its success line on stderr, so only a failure shows the output.
   ["actions-lock"] = new Step {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/workflows/actions.lock", "**/action.yml", "**/action.yaml")
     check = """
-      if ! gh-actions-lock --verify-local; then
+      if ! out="$(gh-actions-lock --verify-local 2>&1)"; then
+        printf '%s\\n' "$out" >&2
         echo 'A workflow or action changed an action ref, such as a template update or a Dependabot bump.' >&2
         echo 'Fix: gh-actions-lock (it needs a gh login or GH_TOKEN), then review and commit the diff.' >&2
         exit 1
@@ -103,6 +105,9 @@ steps {
   // editor's. Only hk reads a project's `hk-frozen.pkl`.
   ["dprint"] = (Builtins.dprint) {
     exclude = frozenPaths
+    // A cold plugin cache prints a "Compiling" line per plugin, so the output shows only on
+    // a failure. --log-level=warn would drop the diff too.
+    check = #"out="$(dprint check --allow-no-files {{files}} 2>&1)" || { printf '%s\n' "$out"; exit 1; }"#
   }
   ["executable-shebangs"] = new Step {
     glob = List("**/*")
@@ -142,7 +147,8 @@ steps {
   // Offline, so it checks relative links only. `mise run audit` checks the URLs. A root
   // `lychee.toml` layers on the shared config, which lychee would not load by itself.
   // lychee applies its `exclude_path` only to files that it finds, so the step keeps
-  // only the files that a walk finds.
+  // only the files that a walk finds. No flag drops lychee's summary line, so only a
+  // failure shows the output.
   ["lychee"] = (Builtins.lychee) {
     glob = List("*.md")
     exclude = frozenPaths
@@ -157,7 +163,10 @@ steps {
           if printf '%s\\n' "$found" | grep -qFx -- "./$file"; then set -- "$@" "$file"; fi
         done
       fi
-      if [ "$#" -gt 0 ]; then lychee --offline --no-progress $config "$@"; fi
+      if [ "$#" -gt 0 ] && ! out="$(lychee --offline --no-progress $config "$@")"; then
+        printf '%s\\n' "$out"
+        exit 1
+      fi
       """
   }
   ["mixed-line-ending"] = Builtins.mixed_line_ending

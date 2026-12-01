@@ -845,11 +845,13 @@ Notes:
   The task pins each tool to `mise latest <tool>@<line>`. This list overrides the tool's
   channel. A tool cannot be in both lists.
 - Pick the line that the tool keeps compatible. For Node it is the major, for Python and
-  a 0.x tool it is the minor. Give an image runtime from a Dockerfile `ARG` a line. Its
-  image then takes patches on that line, and `.python-version` stays valid.
-- To move a tool to a new line, change its line and run `mise run upgrade`. Then update
-  the files that copy the version, such as `.python-version`. A pin past its line, such
-  as one from `mise run upgrade python`, fails the task until you raise the line.
+  a 0.x tool it is the minor.
+- A tool that a Dockerfile `ARG` pins, and that neither list names, stays on its current
+  line. Its image then takes patches on that line, and `.python-version` stays valid.
+- To move a tool to a new line, run `mise run upgrade <tool>`, or raise its line in
+  `UPGRADE_KEEP_LINE` and run `mise run upgrade`. Then update the files that copy the
+  version, such as `.python-version`. A pin past its `UPGRADE_KEEP_LINE` line fails the
+  task until you raise the line.
 - Dependabot bumps GitHub Actions and the package ecosystems monthly. It has no
   ecosystem for `mise.toml`.
 - `dependabot.yml` is merged. Put a project key, such as an `ignore` rule, in the shared

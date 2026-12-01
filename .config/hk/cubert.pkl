@@ -7,6 +7,8 @@ steps {
   ["python-debug-statements"] = builtins.python_debug_statements
   ["ruff"] = (builtins.ruff) {
     exclude = List(".config/**")
+    // --quiet keeps the findings and drops "All checks passed!" from a clean run.
+    check = "ruff check --quiet --force-exclude {{files}}"
   }
   ["ruff-format"] = (builtins.ruff_format) {
     exclude = List(".config/**")

@@ -3,6 +3,18 @@
 #USAGE arg "[tools]..." help="Tools to upgrade"
 set -euo pipefail
 
+# Only a project with the Docker option has check_docker_pins.py. Quoted, the answer
+# keeps this file valid shell for shellcheck and shfmt.
+docker="false"
+
+# The line that a tool keeps compatible: the minor for Python and a 0.x tool, else the
+# major. A 0.x release breaks on a minor bump.
+line_of() {
+  local tool="$1" major minor
+  IFS=. read -r major minor _ <<<"${2#v}"
+  if [ "$tool" = python ] || [ "$major" = 0 ]; then echo "$major.$minor"; else echo "$major"; fi
+}
+
 # UPGRADE_KEEP_LINE replaced UPGRADE_KEEP_MAJOR. Ignored, it would let its tools jump a
 # major, so the task names the replacement value instead.
 retired=()
@@ -11,9 +23,10 @@ if [ "${#retired[@]}" -gt 0 ]; then
   listed="$(COLUMNS=10000 mise ls --current --no-global --no-header)"
   suggest=()
   for tool in "${retired[@]}"; do
-    # A 0.x release breaks on a minor bump, so its line is the major and the minor.
-    line="$(awk -v tool="$tool" '$1 == tool { sub(/^v/, "", $NF); split($NF, v, "."); print (v[1] == "0" ? v[1] "." v[2] : v[1]); exit }' <<<"$listed")"
-    suggest+=("$tool@${line:-<line>}")
+    version="$(awk -v tool="$tool" '$1 == tool { print $NF; exit }' <<<"$listed")"
+    line='<line>'
+    if [ -n "$version" ]; then line="$(line_of "$tool" "$version")"; fi
+    suggest+=("$tool@$line")
   done
   echo "upgrade: UPGRADE_KEEP_LINE replaces UPGRADE_KEEP_MAJOR. Set UPGRADE_KEEP_LINE = \"${suggest[*]}\"" >&2
   exit 2
@@ -80,6 +93,24 @@ if [ "$#" -eq 0 ] && [ "$((${#keep[@]} + ${#entries[@]}))" -gt 0 ]; then
   if [ "${#entries[@]}" -gt 0 ]; then echo "upgrade: keeping ${entries[*]} on their lines"; fi
 fi
 
+# A new line in an image tag can break the image, or a file that copies the version, such
+# as .python-version. So a tool that a Dockerfile ARG pins stays on its current line.
+if [ "$docker" = true ] && [ "$#" -eq 0 ]; then
+  pinned=()
+  while read -r tool version; do
+    [ -n "$tool" ] || continue
+    case " ${keep[*]+${keep[*]}} ${held[*]+${held[*]}} " in *" $tool "*) continue ;; esac
+    line="$(line_of "$tool" "$version")"
+    pinned+=("$tool@$line")
+    held+=("$tool")
+    exclude+=(--exclude "$tool")
+    lines+=("$tool $line ${version#v}")
+  done <<<"$(.config/hk/checks/check_docker_pins.py --tools)"
+  if [ "${#pinned[@]}" -gt 0 ]; then
+    echo "upgrade: keeping ${pinned[*]} on their lines, since a Dockerfile ARG pins them. Run mise run upgrade <tool> to move one."
+  fi
+fi
+
 # --bump moves a channel tool, such as node@lts, to the newest major, which can be off
 # its channel. Such a tool moves to the newest release of its channel instead.
 if [ "$#" -eq 0 ]; then
@@ -111,6 +142,4 @@ done
 # A bumped ansible-core moves the copy that ansible-lint imports too.
 .config/hk/checks/check_required_tools.py --fix-shared-pins
 # Dependabot cannot bump a FROM tag that reads an ARG, so the tool bump carries it.
-# Quoted, the answer keeps this file valid shell for shellcheck and shfmt.
-docker="false"
 if [ "$docker" = true ]; then .config/hk/checks/check_docker_pins.py --fix; fi

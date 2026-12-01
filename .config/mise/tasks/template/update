@@ -33,8 +33,12 @@ main() {
     args+=(--data "$answer")
   done
   # Copier commits in temporary repos. Global hk hooks would run there and drop mise.lock.
-  # Its "Make sure Git >= 2.24" warning is harmless on Git 2.55+ (copier-org/copier#2759).
-  HK=0 copier "${args[@]}"
+  # Git 2.55+ rejects a diff option that Copier tries first, so Copier always prints a
+  # wrong "Make sure Git >= 2.24" warning (copier-org/copier#2759). The filter drops it.
+  {
+    HK=0 copier "${args[@]}" 2>&1 1>&3 \
+      | { grep -vF 'Make sure Git >= 2.24 is installed' || true; } >&2
+  } 3>&1
 
   # Copier documents no exit code for conflicts, so look for the markers it writes.
   local conflicts rejects

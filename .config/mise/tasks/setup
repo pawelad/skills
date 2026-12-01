@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 #MISE description="Set up a checkout: pin and install tools, git hooks, blame config, then install"
-set -euo pipefail
+set -Eeuo pipefail
+
+# A mise fetch can fail once and pass on a rerun, such as a release bundle that is not
+# valid JSON. -E runs the trap for a failure in a function too.
+trap 'echo "setup: a step failed. Fix the error above, or rerun mise run setup after a network error." >&2' ERR
 
 # `mise use --pin tool@latest` can pick an installed release that minimum_release_age
 # hides, then fail to lock it for other platforms. `mise latest` applies the cutoff.
@@ -39,6 +43,12 @@ pin() {
   echo "setup: pinning ${requests[*]}"
   mise use --path mise.toml --pin "${requests[@]}"
 }
+
+# A retired setting does nothing, so name its replacement right after the update.
+if grep -qE '^[[:space:]]*UPGRADE_KEEP_MAJOR[[:space:]]*=' mise.toml; then
+  echo "setup: UPGRADE_KEEP_LINE replaces UPGRADE_KEEP_MAJOR in mise.toml. Fix: run mise run upgrade, which prints the value to set" >&2
+  exit 1
+fi
 
 # The check scripts below run on uv, so an adopted mise.toml without uv needs it first.
 if ! mise config get --file mise.toml tools.uv >/dev/null 2>&1; then
